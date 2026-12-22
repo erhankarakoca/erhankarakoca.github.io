@@ -7,6 +7,7 @@ import pytest
 import yaml
 from PIL import Image
 
+from tests.conftest import _clean_copy, build
 from tests.photo_helpers import GPS_XMP, make_gps_jpeg, make_plain_jpeg, srgb_profile
 from tools import prepare_photos as pp
 
@@ -390,3 +391,77 @@ def test_cli_reports_errors_without_traceback(src, site):
     result = cli(src, "--album", "new", cwd=site)  # new album, no details
     assert result.returncode == 1 and "Traceback" not in result.stderr and "title" in result.stderr
     assert not (site / "assets").exists()
+
+
+# ---- fix round 1 -------------------------------------------------------------
+
+def test_source_inside_assets_is_refused_and_untouched(site):
+    folder = site / "assets" / "photos" / "istanbul"
+    folder.mkdir(parents=True)
+    original = make_gps_jpeg(folder / "a.jpg")
+    before = original.read_bytes()
+    for src in (folder, site / "assets", folder / "thumb"):
+        src.mkdir(exist_ok=True)
+        with pytest.raises(ValueError, match="assets"):
+            album(site, src=src)
+    assert original.read_bytes() == before
+    assert not (site / "_data").exists()
+
+
+def test_source_inside_assets_through_a_symlink_is_refused(site, tmp_path):
+    (site / "assets").mkdir()
+    real = site / "assets" / "inbox"
+    real.mkdir()
+    make_plain_jpeg(real / "a.jpg")
+    link = tmp_path / "link"
+    link.symlink_to(real)
+    with pytest.raises(ValueError, match="assets"):
+        album(site, src=link)
+
+
+def test_source_next_to_assets_is_fine(src, site):
+    (site / "assets").mkdir()
+    make_plain_jpeg(src / "a.jpg")
+    assert len(album(site, src=src)) == 1
+
+
+@pytest.mark.parametrize("stem,out", [("_DSC0123", "DSC0123"), ("#1", "1"), ("~tmp", "tmp"), ("__a_b", "a_b"),
+                                      ("_#~.x", "x"), ("___", "photo"), ("a_b", "a_b")])
+def test_output_name_never_starts_with_a_character_jekyll_drops(tmp_path, stem, out):
+    src = make_plain_jpeg(tmp_path / f"{stem}.jpg", size=(100, 80))
+    entry, full, thumb = run_one(src, tmp_path)
+    assert entry["file"] == out + ".jpg"
+    assert (full / entry["file"]).exists() and (thumb / entry["file"]).exists()
+
+
+def test_underscore_name_is_listed_under_the_published_name(src, site, capsys):
+    make_plain_jpeg(src / "_DSC0123.JPG")
+    make_plain_jpeg(src / "DSC0123.jpg")
+    added = album(site, src=src)
+    assert [e["file"] for e in added] == ["DSC0123.jpg"]
+    assert "same output name" in capsys.readouterr().out
+    assert album(site, src=src) == []  # a second run knows the name
+
+
+def test_underscore_photo_ends_up_in_the_built_site(tmp_path):
+    root = tmp_path / "root"
+    root.mkdir()
+    src = tmp_path / "in"
+    src.mkdir()
+    make_plain_jpeg(src / "_DSC0123.JPG", size=(300, 200))
+    work = _clean_copy(root / "src")
+    album(work, src=src)
+    built = build(work, root / "site")
+    name = albums(work)[0]["photos"][0]["file"]
+    assert (built / "assets/photos/istanbul" / name).exists()
+    assert (built / "assets/photos/istanbul/thumb" / name).exists()
+
+
+@pytest.mark.parametrize("mode,kw,fill", [("RGB", {"transparency": (10, 20, 30)}, (10, 20, 30)),
+                                          ("L", {"transparency": 7}, 7)])
+def test_png_with_trns_chunk_is_flattened_on_white(tmp_path, mode, kw, fill):
+    src = tmp_path / "t.png"
+    Image.new(mode, (40, 40), fill).save(src, **kw)
+    assert Image.open(src).has_transparency_data
+    entry, full, _ = run_one(src, tmp_path)
+    assert Image.open(full / entry["file"]).getpixel((5, 5)) == (255, 255, 255)

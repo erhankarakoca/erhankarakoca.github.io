@@ -28,11 +28,19 @@ def _nfc(text: str) -> str:
     return unicodedata.normalize("NFC", text)
 
 
+JEKYLL_HIDDEN = ".#_~"  # Jekyll drops files whose names start with one of these
+
+
+def output_name(stem: str) -> str:
+    """The published file name for a photo called STEM: NFC, no leading character Jekyll would drop."""
+    return (_nfc(stem).lstrip(JEKYLL_HIDDEN) or "photo") + ".jpg"
+
+
 def _flatten_to_rgb(im: Image.Image) -> Image.Image:
     """RGB copy of IM; transparency goes onto white and 16-bit values are scaled, not clipped."""
     if im.mode in SIXTEEN_BIT:
         im = im.point(lambda v: v * (1 / 256)).convert("L")
-    if im.mode in ("RGBA", "LA", "PA", "RGBa", "La") or (im.mode == "P" and "transparency" in im.info):
+    if im.has_transparency_data:  # alpha channel, or a palette/colour-key tRNS entry
         rgba = im.convert("RGBA")
         base = Image.new("RGB", rgba.size, (255, 255, 255))
         base.paste(rgba, mask=rgba.getchannel("A"))
@@ -67,7 +75,7 @@ def prepare_photo(src: Path, full_dir: Path, thumb_dir: Path) -> dict:
         (max(1, round(im.width * thumb_h / im.height)), thumb_h), Image.LANCZOS)
     thumb.info = {}
 
-    name = _nfc(src.stem) + ".jpg"
+    name = output_name(src.stem)
     full_dir.mkdir(parents=True, exist_ok=True)
     thumb_dir.mkdir(parents=True, exist_ok=True)
     _save(im, full_dir / name, icc)
@@ -134,6 +142,10 @@ def prepare_album(src_dir: Path, site_root: Path, album_id: str, title: str | No
         raise ValueError(f"album id {album_id!r} must be lowercase letters, digits and hyphens, starting with a letter or digit")
     if not src_dir.is_dir():
         raise ValueError(f"{src_dir} is not a folder")
+    assets = (site_root / "assets").resolve()
+    if src_dir.resolve().is_relative_to(assets):
+        raise ValueError(f"{src_dir} is inside {assets}: the originals would be replaced by the web copies. "
+                         "Keep the original photos in a folder outside the site's assets/ folder")
     yml = site_root / "_data" / "albums.yml"
     header, albums = _load_albums(yml)
     entry = next((a for a in albums if a.get("id") == album_id), None)
@@ -157,7 +169,7 @@ def prepare_album(src_dir: Path, site_root: Path, album_id: str, title: str | No
         if path.suffix.lower() not in EXTENSIONS:
             print(f"skipped (unsupported format, export as JPEG first): {path.name}")
             continue
-        out_name = _nfc(path.stem) + ".jpg"
+        out_name = output_name(path.stem)
         key = out_name.casefold()
         if key in listed:
             print(f"skipped (already in album): {path.name}")
