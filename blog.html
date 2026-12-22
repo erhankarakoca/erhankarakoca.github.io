@@ -4,8 +4,73 @@ permalink: /blog/
 nav: blog
 title: "Blog"
 description: "Blog by Erhan Karakoca."
+css: [blog.css]
+js:
+  - src: blog-list.js
 ---
+{%- comment -%}
+  Topics are typed by hand in each post: a list, a single word, or nothing. Normalise them once:
+  an array, a single word or nothing is turned into a list (join, then split on "|"), trimmed, blanks dropped, joined with "|" (the value of data-topics). The topic buttons are All,
+  then every topic by post count (highest first), then by name. Sort keys are "<1000 - count, 4 digits>|<name>".
+{%- endcomment -%}
+{%- assign all_topics = "" | split: "," -%}
+{%- for post in site.posts -%}
+  {%- assign list_of_topics = post.topics | join: "|" | split: "|" -%}
+  {%- for t in list_of_topics -%}
+    {%- assign tn = t | strip -%}
+    {%- if tn != "" -%}{%- assign all_topics = all_topics | push: tn -%}{%- endif -%}
+  {%- endfor -%}
+{%- endfor -%}
+{%- assign keys = "" | split: "," -%}
+{%- assign unique_topics = all_topics | uniq -%}
+{%- for name in unique_topics -%}
+  {%- assign n = 0 -%}
+  {%- for t in all_topics -%}{%- if t == name -%}{%- assign n = n | plus: 1 -%}{%- endif -%}{%- endfor -%}
+  {%- assign key = 1000 | minus: n | prepend: "0000" | slice: -4, 4 | append: "|" | append: name -%}
+  {%- assign keys = keys | push: key -%}
+{%- endfor -%}
+{%- assign keys = keys | sort_natural -%}
 <header class="bhead">
   <h1>Blog</h1>
   <p><span class="ph">One line about what you write here.</span></p>
+  <div class="tools">
+    <div class="topics" id="topics" role="group" aria-label="Filter by topic">
+{%- if keys.size > 0 %}
+      <button type="button" class="chip on" data-t="All" aria-pressed="true">All<span>{{ site.posts.size }}</span></button>
+{%- for key in keys %}
+{%- assign name = key | slice: 5, 1000 -%}
+{%- assign inv = key | slice: 0, 4 | plus: 0 -%}
+{%- assign n = 1000 | minus: inv -%}
+      <button type="button" class="chip" data-t="{{ name | escape }}" aria-pressed="false">{{ name | escape }}<span>{{ n }}</span></button>
+{%- endfor %}
+{%- endif %}
+    </div>
+    <a class="rss" href="/feed.xml" title="RSS feed"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="2.5" cy="13.5" r="2.2" fill="currentColor"/><path d="M1 6.2a8.8 8.8 0 0 1 8.8 8.8M1 1a14 14 0 0 1 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>RSS</a>
+  </div>
 </header>
+
+<section id="list" aria-label="Posts">
+{%- if site.posts.size == 0 %}
+  <div class="empty"><b>No posts yet.</b> <span>The first one is on its way.</span></div>
+{%- else %}
+{%- assign year = "" %}
+{%- for post in site.posts %}
+{%- assign py = post.date | date: "%Y" %}
+{%- if py != year %}
+{%- assign year = py %}
+  <div class="yr">{{ py }}</div>
+{%- endif %}
+{%- assign tags = "" | split: "," -%}
+{%- assign list_of_topics = post.topics | join: "|" | split: "|" -%}
+{%- for t in list_of_topics -%}
+  {%- assign tn = t | strip -%}
+  {%- if tn != "" -%}{%- assign tags = tags | push: tn -%}{%- endif -%}
+{%- endfor -%}
+{%- assign summary = post.summary | append: "" | strip -%}
+{%- assign mins = post.content | strip_html | number_of_words | divided_by: 220 | at_least: 1 %}
+  <a class="post" href="{{ post.url }}" data-topics="{{ tags | join: '|' | escape }}"><div class="date">{{ post.date | date: "%b %-d" }}</div>
+    <div><h2>{{ post.title | escape }}</h2>{% if summary != "" %}<p>{{ summary | escape }}</p>{% endif %}<div class="meta">{% for t in tags %}<span class="tag">{{ t | escape }}</span>{% endfor %}<span>{{ mins }} min read</span></div></div>
+    <span class="arrow" aria-hidden="true">→</span></a>
+{%- endfor %}
+{%- endif %}
+</section>

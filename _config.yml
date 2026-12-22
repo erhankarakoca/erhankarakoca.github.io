@@ -21,6 +21,9 @@ defaults:
       layout: post
       nav: blog
       permalink: /blog/:year/:title/
+      css: [post.css]
+      js:
+        - src: post.js
 
 exclude:
   - tools/

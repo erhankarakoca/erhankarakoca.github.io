@@ -1,0 +1,41 @@
+---
+layout: default
+---
+{%- assign mins = content | strip_html | number_of_words | divided_by: 220 | at_least: 1 -%}
+{%- assign summary = page.summary | append: "" | strip -%}
+{%- assign list_of_topics = page.topics | join: "|" | split: "|" -%}
+<div class="pgrid">
+<article>
+  <a class="back" href="/blog/">← All posts</a>
+  <div class="pmeta"><time datetime="{{ page.date | date: '%Y-%m-%d' }}">{{ page.date | date: "%b %-d, %Y" }}</time> · <b>{{ mins }} min read</b></div>
+  <h1>{{ page.title | escape }}</h1>
+{%- if summary != "" %}
+  <p class="lead">{{ summary | escape }}</p>
+{%- endif %}
+{%- capture tags %}{% for t in list_of_topics %}{% assign tn = t | strip %}{% if tn != "" %}<a class="tag" href="/blog/">{{ tn | escape }}</a>{% endif %}{% endfor %}{% endcapture %}
+{%- if tags != "" %}
+  <div class="tags">{{ tags }}</div>
+{%- endif %}
+  <div class="rule"></div>
+
+  <div class="prose" id="prose">
+{{ content }}
+  </div>
+
+  <nav class="pn" aria-label="More posts">
+{%- if page.previous %}
+    <a class="o" href="{{ page.previous.url }}"><small>← Older post</small><b>{{ page.previous.title | escape }}</b></a>
+{%- endif %}
+{%- if page.next %}
+    <a class="r" href="{{ page.next.url }}"><small>Newer post →</small><b>{{ page.next.title | escape }}</b></a>
+{%- endif %}
+    <a class="all{% if page.previous and page.next %} wide{% elsif page.previous %} r{% endif %}" href="/blog/"><small>Blog</small><b>All posts →</b></a>
+  </nav>
+</article>
+
+<aside class="toc" aria-label="On this page" hidden>
+  <div class="lbl">On this page</div>
+  <ol id="toc"></ol>
+  <a class="top" href="#">↑ Back to top</a>
+</aside>
+</div>

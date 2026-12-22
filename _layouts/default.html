@@ -10,7 +10,8 @@
 <link rel="preload" href="/assets/fonts/manrope-latin-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/css/site.css">
 {% for file in page.css %}<link rel="stylesheet" href="/assets/css/{{ file }}">
-{% endfor %}</head>
+{% endfor %}{% if page.math %}<link rel="stylesheet" href="/assets/vendor/katex-0.16.11/katex.min.css">
+{% endif %}</head>
 <body class="page-{{ page.nav }}">
 {% if page.own_nav %}{{ content }}
 <div class="wrap">
@@ -23,6 +24,8 @@
 </div>
 {% endif %}
 <script src="/assets/js/theme.js"></script>
-{% for s in page.js %}{% assign first = s.src | slice: 0 %}<script src="{% if first == '/' %}{{ s.src }}{% else %}/assets/js/{{ s.src }}{% endif %}"{% if s.module %} type="module"{% endif %}></script>
+{% if page.math %}<script src="/assets/vendor/katex-0.16.11/katex.min.js"></script>
+<script src="/assets/vendor/katex-0.16.11/auto-render.min.js"></script>
+{% endif %}{% for s in page.js %}{% assign first = s.src | slice: 0 %}<script src="{% if first == '/' %}{{ s.src }}{% else %}/assets/js/{{ s.src }}{% endif %}"{% if s.module %} type="module"{% endif %}></script>
 {% endfor %}</body>
 </html>
