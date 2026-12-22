@@ -201,7 +201,9 @@ def _browser():
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        # WebGL is drawn in software. 2D canvas is kept away from it: through it, the research scenes run at 3 frames a second
+        browser = p.chromium.launch(args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+                                          "--disable-accelerated-2d-canvas"])
         yield browser
         browser.close()
 
