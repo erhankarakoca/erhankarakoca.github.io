@@ -1,0 +1,157 @@
+"""Shared fixtures: Jekyll builds, a local server per built site, and Playwright pages."""
+import functools
+import http.server
+import os
+import shutil
+import subprocess
+import threading
+from pathlib import Path
+
+import pytest
+from bs4 import BeautifulSoup
+
+REPO = Path(__file__).resolve().parent.parent
+FIXTURE_SITE = REPO / "tests" / "fixtures" / "site"
+COPY_IGNORE = shutil.ignore_patterns(
+    ".git", ".venv", "vendor", "_site", ".jekyll-cache", ".superpowers", ".bundle",
+    "__pycache__", ".pytest_cache",
+)
+
+
+def ruby_bin() -> str | None:
+    """Directory holding the Ruby to build with: $SITE_RUBY_BIN, then Homebrew's ruby@3.3, then ruby."""
+    override = os.environ.get("SITE_RUBY_BIN")
+    if override:
+        return override
+    for formula in ("ruby@3.3", "ruby"):
+        for prefix in ("/opt/homebrew/opt", "/usr/local/opt"):
+            candidate = Path(prefix) / formula / "bin"
+            if (candidate / "bundle").exists():
+                return str(candidate)
+    return None
+
+
+def build(src: Path, dest: Path) -> Path:
+    """Run `bundle exec jekyll build` for SRC into DEST (production env) and return DEST."""
+    env = dict(os.environ, JEKYLL_ENV="production", BUNDLE_GEMFILE=str(REPO / "Gemfile"),
+               LC_ALL="en_US.UTF-8", LANG="en_US.UTF-8")
+    bin_dir = ruby_bin()
+    if bin_dir:
+        env["PATH"] = bin_dir + os.pathsep + env["PATH"]
+    result = subprocess.run(
+        ["bundle", "exec", "jekyll", "build", "-s", str(src), "-d", str(dest)],
+        cwd=REPO, env=env, capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"jekyll build failed:\n{result.stdout}\n{result.stderr}")
+    return dest
+
+
+def _clean_copy(dest: Path) -> Path:
+    """Copy the repo, with the user's real posts, books and albums emptied out."""
+    shutil.copytree(REPO, dest, ignore=COPY_IGNORE)
+    shutil.rmtree(dest / "_posts", ignore_errors=True)
+    (dest / "_posts").mkdir()
+    for name in ("books.yml", "albums.yml"):
+        data = dest / "_data" / name
+        if data.exists():
+            data.write_text("[]\n")
+    return dest
+
+
+@pytest.fixture(scope="session")
+def site_repo(tmp_path_factory) -> Path:
+    """The repo built in place (real content), into a temp destination."""
+    return build(REPO, tmp_path_factory.mktemp("repo_out") / "site")
+
+
+@pytest.fixture(scope="session")
+def site_empty(tmp_path_factory) -> Path:
+    """The repo with no posts, books or albums, built."""
+    root = tmp_path_factory.mktemp("empty")
+    return build(_clean_copy(root / "src"), root / "site")
+
+
+@pytest.fixture(scope="session")
+def site_full(tmp_path_factory) -> Path:
+    """The emptied repo with tests/fixtures/site/ overlaid, built."""
+    root = tmp_path_factory.mktemp("full")
+    src = _clean_copy(root / "src")
+    shutil.copytree(FIXTURE_SITE, src, dirs_exist_ok=True)
+    return build(src, root / "site")
+
+
+def soup(site: Path, url_path: str) -> BeautifulSoup:
+    """Parse a built page: "/reading/" resolves to site/reading/index.html."""
+    rel = url_path.lstrip("/")
+    path = site / rel
+    if url_path.endswith("/") or not path.suffix:
+        path = path / "index.html"
+    return BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
+
+
+class _Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def _serve(site: Path):
+    handler = functools.partial(_Quiet, directory=str(site))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+@pytest.fixture(scope="session")
+def base_url_empty(site_empty):
+    server = _serve(site_empty)
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture(scope="session")
+def base_url_full(site_full):
+    server = _serve(site_full)
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture(scope="session")
+def _browser():
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def open_page(_browser):
+    """Return open_page(url, width, height, color_scheme, reduced_motion, init_script) -> Page.
+
+    page.errors collects console errors and uncaught page errors. Pages close after the test.
+    """
+    contexts = []
+
+    def _open(url, width=1280, height=900, color_scheme="dark", reduced_motion=False, init_script=None):
+        context = _browser.new_context(
+            viewport={"width": width, "height": height},
+            color_scheme=color_scheme,
+            reduced_motion="reduce" if reduced_motion else "no-preference",
+        )
+        contexts.append(context)
+        if init_script:
+            context.add_init_script(init_script)
+        page = context.new_page()
+        page.errors = []
+        page.on("console", lambda m: page.errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: page.errors.append(str(e)))
+        page.goto(url)
+        return page
+
+    yield _open
+    for context in contexts:
+        context.close()

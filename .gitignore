@@ -1,0 +1,10 @@
+/.venv/
+/vendor/
+/.bundle/
+/_site/
+/.jekyll-cache/
+/.superpowers/
+/.claude/
+__pycache__/
+.pytest_cache/
+.DS_Store

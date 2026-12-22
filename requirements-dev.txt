@@ -1,0 +1,5 @@
+pytest==9.2.0
+pillow==13.0.0
+beautifulsoup4==4.15.0
+pyyaml==6.0.5
+playwright==1.66.1
