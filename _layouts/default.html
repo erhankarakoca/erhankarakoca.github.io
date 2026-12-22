@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+{% include theme-head.html %}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% seo %}
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="preload" href="/assets/fonts/manrope-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/manrope-latin-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/css/site.css">
+{% for file in page.css %}<link rel="stylesheet" href="/assets/css/{{ file }}">
+{% endfor %}</head>
+<body class="page-{{ page.nav }}">
+<div class="wrap">
+{% unless page.own_nav %}{% include nav.html %}
+{% endunless %}{{ content }}
+{% include footer.html %}
+</div>
+<script src="/assets/js/theme.js"></script>
+{% for s in page.js %}<script src="{{ s.src }}"{% if s.module %} type="module"{% endif %}></script>
+{% endfor %}</body>
+</html>
