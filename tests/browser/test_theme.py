@@ -64,3 +64,18 @@ def test_no_dashed_borders(base_url_empty, open_page, path):
     bad = page.evaluate("""[...document.querySelectorAll('*')].filter(e=>{const c=getComputedStyle(e);
       return ['Top','Right','Bottom','Left'].some(s=>['dashed','dotted'].includes(c['border'+s+'Style']))}).map(e=>e.tagName)""")
     assert bad == []
+
+
+def test_switch_does_not_fade_colours(base_url_empty, open_page):
+    page = open_page(base_url_empty + "/about/", color_scheme="dark")
+    read = """() => ['.contact a', '#themeBtn'].map(s => {
+        const cs = getComputedStyle(document.querySelector(s));
+        return [cs.backgroundColor, cs.borderTopColor];
+    })"""
+    right_after = page.evaluate(
+        "(read) => { document.getElementById('themeBtn').click(); return eval(read)(); }", read)
+    page.wait_for_timeout(500)
+    later = page.evaluate(read)
+    assert right_after == later
+    assert page.evaluate("document.documentElement.classList.contains('theme-switching')") is False
+    assert page.evaluate("getComputedStyle(document.querySelector('.contact a')).transitionDuration") != "0s"

@@ -38,6 +38,9 @@ html[data-theme=dark] .theme .i-moon,html[data-theme=light] .theme .i-sun{displa
 /* narrow: brand and switch on the first row, the menu on its own row below */
 @media (max-width:720px){.theme{order:1}nav .links{order:2;flex-basis:100%}}
 
+/* no colour fades when the theme flips (class set by theme.js for the instant of the switch) */
+html.theme-switching *,html.theme-switching *::before,html.theme-switching *::after{transition:none!important}
+
 /* shared pieces */
 .kicker{font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--acc-ink)}
 /* placeholder text: replace with your own words */
