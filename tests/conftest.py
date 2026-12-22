@@ -12,10 +12,18 @@ from bs4 import BeautifulSoup
 
 REPO = Path(__file__).resolve().parent.parent
 FIXTURE_SITE = REPO / "tests" / "fixtures" / "site"
-COPY_IGNORE = shutil.ignore_patterns(
-    ".git", ".venv", "vendor", "_site", ".jekyll-cache", ".superpowers", ".bundle",
-    "__pycache__", ".pytest_cache",
-)
+ROOT_ONLY_IGNORE = {".git", ".venv", "vendor", "_site", ".jekyll-cache", ".superpowers", ".bundle"}
+ANYWHERE_IGNORE = {"__pycache__", ".pytest_cache"}
+
+
+def _copy_ignore(src: Path):
+    """copytree ignore: root-level names only (so assets/vendor/ survives), caches at any depth."""
+    def ignore(directory, names):
+        skip = {n for n in names if n in ANYWHERE_IGNORE}
+        if Path(directory) == Path(src):
+            skip |= {n for n in names if n in ROOT_ONLY_IGNORE}
+        return skip
+    return ignore
 
 
 def ruby_bin() -> str | None:
@@ -47,9 +55,9 @@ def build(src: Path, dest: Path) -> Path:
     return dest
 
 
-def _clean_copy(dest: Path) -> Path:
+def _clean_copy(dest: Path, src: Path = REPO) -> Path:
     """Copy the repo, with the user's real posts, books and albums emptied out."""
-    shutil.copytree(REPO, dest, ignore=COPY_IGNORE)
+    shutil.copytree(src, dest, ignore=_copy_ignore(src))
     shutil.rmtree(dest / "_posts", ignore_errors=True)
     (dest / "_posts").mkdir()
     for name in ("books.yml", "albums.yml"):

@@ -23,3 +23,18 @@ def test_harness_serves_and_drives_a_page(site_empty, base_url_empty, open_page)
     page = open_page(base_url_empty + "/")
     assert "Coming soon" in page.inner_text("body")
     assert page.errors == []
+
+
+def test_clean_copy_keeps_assets_vendor_but_drops_root_vendor(tmp_path):
+    from tests.conftest import _clean_copy
+
+    src = tmp_path / "src"
+    (src / "assets" / "vendor").mkdir(parents=True)
+    (src / "assets" / "vendor" / "lib.js").write_text("x")
+    (src / "vendor" / "bundle").mkdir(parents=True)
+    (src / "vendor" / "bundle" / "gem.rb").write_text("x")
+    (src / ".git").mkdir()
+    out = _clean_copy(tmp_path / "out", src)
+    assert (out / "assets" / "vendor" / "lib.js").exists()
+    assert not (out / "vendor").exists()
+    assert not (out / ".git").exists()
