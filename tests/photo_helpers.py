@@ -34,6 +34,25 @@ def make_gps_jpeg(path: Path, size=(4000, 3000), orientation: int | None = 6, **
     return path
 
 
+def make_scene_jpeg(path: Path, size, seed: int = 0) -> Path:
+    """A JPEG with a diagonal gradient and a few shapes, so stretching or cropping shows."""
+    from PIL import ImageDraw
+
+    w, h = size
+    img = Image.new("RGB", size)
+    px = img.load()
+    for y in range(h):
+        for x in range(w):
+            t = (x / w + y / h) / 2
+            px[x, y] = (int(40 + 180 * t), int(160 - 100 * t + seed * 9) % 256, int(220 - 160 * t))
+    d = ImageDraw.Draw(img)
+    d.ellipse((w * .1, h * .1, w * .4, h * .1 + w * .3), fill=(250, 220, 60))
+    d.rectangle((w * .5, h * .55, w * .9, h * .9), fill=(30, 40, 90))
+    d.line((0, h - 1, w, 0), fill=(255, 255, 255), width=max(2, h // 60))
+    img.save(path, "JPEG", quality=85)
+    return path
+
+
 def make_plain_jpeg(path: Path, size=(1200, 800)) -> Path:
     Image.new("RGB", size, (90, 140, 90)).save(path, "JPEG")
     return path

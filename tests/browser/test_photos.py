@@ -1,0 +1,259 @@
+import pytest
+
+from tests.conftest import CAPTION
+
+NO_OVERFLOW = "document.documentElement.scrollWidth <= innerWidth"
+
+ROWS_JS = """() => [...document.querySelectorAll('section.album:not([hidden]) .rows')].map(row => {
+  const box = row.getBoundingClientRect();
+  const tiles = [...row.children].map(t => {const r = t.getBoundingClientRect(); return {l: r.left, r: r.right, t: Math.round(r.top), h: r.height, w: r.width}});
+  const lines = {};
+  tiles.forEach(t => (lines[t.t] = lines[t.t] || []).push(t));
+  return {left: box.left, right: box.right, target: parseFloat(getComputedStyle(row).getPropertyValue('--rh')),
+          gap: parseFloat(getComputedStyle(row).columnGap), lines: Object.keys(lines).map(Number).sort((a, b) => a - b).map(k => lines[k])};
+})"""
+
+
+def check_rows(page, target):
+    rows = page.evaluate(ROWS_JS)
+    assert rows
+    for row in rows:
+        assert row["target"] == target
+        for n, line in enumerate(row["lines"]):
+            heights = [t["h"] for t in line]
+            assert max(heights) - min(heights) < 0.05, "one height per row"
+            last = n == len(row["lines"]) - 1
+            filled = abs(line[-1]["r"] - row["right"]) <= 1 and abs(line[0]["l"] - row["left"]) <= 1
+            if not last:
+                assert filled
+            else:
+                width = sum(t["w"] for t in line) + row["gap"] * (len(line) - 1)
+                at_target = abs(heights[0] - target) <= 1
+                if at_target:
+                    assert width < 0.85 * (row["right"] - row["left"]) + 1 or filled
+                else:
+                    assert filled, "a last row that is not at the target height must be full"
+
+
+@pytest.mark.parametrize("width,target", [(1280, 240), (375, 140)])
+def test_rows(base_url_full, open_page, width, target):
+    page = open_page(base_url_full + "/photos/", width=width)
+    page.wait_for_load_state("load")
+    check_rows(page, target)
+    assert page.evaluate(NO_OVERFLOW)
+    assert page.errors == []
+
+
+def check_rows_soon(page, target, seconds=5):
+    """Rows are re-laid out in an animation frame after a resize: retry until they settle."""
+    for _ in range(seconds * 10):
+        try:
+            return check_rows(page, target)
+        except AssertionError:
+            page.wait_for_timeout(100)
+    check_rows(page, target)
+
+
+def test_rows_rerun_on_resize(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/", width=1280)
+    for width, target in ((800, 240), (500, 140), (1100, 240)):
+        page.set_viewport_size({"width": width, "height": 900})
+        check_rows_soon(page, target)
+        assert page.evaluate(NO_OVERFLOW)
+
+
+def test_filter(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/")
+    page.click("#albums button:has-text('Album B')")
+    assert page.locator("section.album:visible").count() == 1
+    assert page.locator("section.album:visible h2").inner_text() == "Album B"
+    assert page.get_attribute("#albums button:has-text('Album B')", "aria-pressed") == "true"
+    assert page.get_attribute("#albums button:has-text('All')", "aria-pressed") == "false"
+    check_rows(page, 240)  # a section that was hidden is laid out when it is shown
+    page.click("#albums button:has-text('All')")
+    assert page.locator("section.album:visible").count() == 2
+    check_rows(page, 240)
+    assert page.errors == []
+
+
+def tile(page, n):
+    return page.locator("button.tile").nth(n - 1)
+
+
+def test_viewer(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/")
+    tile(page, 10).click()
+    assert page.evaluate("document.getElementById('viewer').open")
+    assert page.inner_text("#vcount") == "10 / 10"
+    assert page.evaluate("getComputedStyle(document.documentElement).overflow") == "hidden"
+    page.click("#vnext")
+    assert page.inner_text("#vcount") == "1 / 10"
+    assert page.inner_text("#vcap b") == "Istanbul"
+    assert page.inner_text("#vcap span") == "Istanbul, Türkiye · November 2026"
+    page.keyboard.press("ArrowLeft")
+    assert page.inner_text("#vcount") == "10 / 10"
+    assert page.inner_text("#vcap b") == "Album B"
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    assert page.inner_text("#vcount") == "2 / 10"
+    assert page.inner_text("#vcap b") == CAPTION  # shown as text, not parsed as HTML
+    assert page.locator("#vcap b *").count() == 0
+    assert page.inner_text("#vcap span") == "Istanbul, Türkiye · November 2026"
+    page.click("#vnext")
+    page.click("#vnext")
+    page.click("#vnext")
+    assert page.inner_text("#vcount") == "5 / 10"
+    page.keyboard.press("Escape")
+    assert not page.evaluate("document.getElementById('viewer').open")
+    assert page.evaluate("document.activeElement === document.querySelectorAll('button.tile')[9]")
+    assert page.evaluate("getComputedStyle(document.documentElement).overflow") != "hidden"
+    assert page.errors == []
+
+
+def test_viewer_focus_stays_inside_and_close_button(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/")
+    tile(page, 3).click()
+    for _ in range(8):
+        page.keyboard.press("Tab")
+        assert page.evaluate("document.getElementById('viewer').contains(document.activeElement)")
+    page.click("#vclose")
+    assert page.evaluate("document.activeElement === document.querySelectorAll('button.tile')[2]")
+
+
+def test_viewer_only_cycles_the_filtered_album(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/")
+    page.click("#albums button:has-text('Album B')")
+    tile(page, 8).click()
+    assert page.inner_text("#vcount") == "1 / 3"
+    page.keyboard.press("ArrowLeft")
+    assert page.inner_text("#vcount") == "3 / 3"
+
+
+def test_viewer_swipe(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/", width=375, height=800)
+    tile(page, 1).click()
+
+    def swipe(dx, dy=0):
+        page.evaluate("""([dx, dy]) => {const s = document.getElementById('stage');
+          const f = (type, x, y) => s.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', clientX: x, clientY: y, bubbles: true}));
+          f('pointerdown', 200, 300); f('pointerup', 200 + dx, 300 + dy);}""", [dx, dy])
+    swipe(-80)
+    assert page.inner_text("#vcount") == "2 / 10"
+    swipe(30)
+    assert page.inner_text("#vcount") == "2 / 10"
+    swipe(80)
+    assert page.inner_text("#vcount") == "1 / 10"
+    swipe(80, 200)
+    assert page.inner_text("#vcount") == "1 / 10"
+
+
+def test_viewer_fits_wide_and_tall_photos_at_375(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/", width=375, height=700)
+    for n in (3, 2):  # 16:9, then 2:3
+        if n == 2:
+            page.keyboard.press("Escape")
+        tile(page, n).click()
+        page.wait_for_function("document.getElementById('vimg').complete")
+        box = page.evaluate("(() => {const r = document.getElementById('vimg').getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom, r.width / r.height]})()")
+        assert box[0] >= 0 and box[1] <= 375 and box[2] >= 0 and box[3] <= 700
+        assert abs(box[4] - {3: 16 / 9, 2: 2 / 3}[n]) < 0.01
+
+
+def hold_full_photos(page, held):
+    """Hold every request for a full-size Istanbul photo (not a thumbnail) until the test releases it."""
+    def handler(route):
+        if "/thumb/" in route.request.url:
+            route.continue_()
+        else:
+            held.append(route)
+    page.route("**/assets/photos/istanbul/**", handler)
+
+
+def vimg_src(page):
+    return page.evaluate("document.getElementById('vimg').getAttribute('src')")
+
+
+def test_slow_full_photo_shows_the_thumbnail_of_the_new_photo(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/")
+    held = []
+    hold_full_photos(page, held)
+    tile(page, 1).click()
+    page.wait_for_timeout(200)
+    for r in held:
+        r.continue_()
+    held.clear()
+    page.wait_for_function("document.getElementById('vimg').getAttribute('src').indexOf('/thumb/') < 0")
+    page.click("#vnext")  # photo 2: its full version is held
+    assert page.inner_text("#vcount") == "2 / 10"
+    assert page.inner_text("#vcap b") == CAPTION
+    page.wait_for_timeout(300)
+    assert held, "the full photo was requested"
+    assert "/thumb/" in vimg_src(page) and "02.jpg" in vimg_src(page)
+    # the thumbnail is scaled up to the size the full photo will have
+    size = page.evaluate("(() => {const r = document.getElementById('vimg').getBoundingClientRect(); return [r.width, r.height]})()")
+    assert size[1] > 480 or size[1] > 0.9 * min(600, 0.78 * 900) - 5
+    assert abs(size[0] / size[1] - 2 / 3) < 0.01
+    for r in held:
+        r.continue_()
+    page.wait_for_function("document.getElementById('vimg').getAttribute('src').indexOf('/thumb/') < 0")
+    assert "02.jpg" in vimg_src(page)
+
+
+def test_quick_arrows_end_on_the_right_photo(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/")
+    held = []
+    hold_full_photos(page, held)
+    tile(page, 1).click()
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    assert page.inner_text("#vcount") == "4 / 10"
+    page.wait_for_timeout(400)
+    assert len(held) >= 3
+    # release the newest first, then the older ones: the old photos must not replace the new one
+    for r in reversed(held):
+        r.continue_()
+    page.wait_for_function("document.getElementById('vimg').getAttribute('src').indexOf('/thumb/') < 0")
+    page.wait_for_timeout(300)
+    assert "04.jpg" in vimg_src(page)
+    assert "/thumb/" not in vimg_src(page)
+
+
+def test_old_photo_arriving_late_does_not_replace_the_new_one(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/")
+    held = []
+    hold_full_photos(page, held)
+    tile(page, 1).click()
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")  # photo 3
+    page.wait_for_timeout(300)
+    first = [r for r in held if "01" in r.request.url]
+    assert first
+    first[0].continue_()
+    page.wait_for_timeout(400)
+    assert page.inner_text("#vcount") == "3 / 10"
+    assert "03" in vimg_src(page) and "/thumb/" in vimg_src(page)
+    for r in held:
+        if r is not first[0]:
+            r.continue_()
+
+
+def test_failed_full_photo_keeps_the_thumbnail(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/")
+    page.route("**/assets/photos/istanbul/02.jpg", lambda r: r.abort())
+    tile(page, 1).click()
+    page.click("#vnext")
+    page.wait_for_timeout(400)
+    assert page.inner_text("#vcount") == "2 / 10"
+    assert "/thumb/" in vimg_src(page)
+    assert page.evaluate("document.getElementById('vimg').naturalWidth") > 0
+
+
+def test_themes_and_empty_page(base_url_full, base_url_empty, open_page):
+    for scheme in ("dark", "light"):
+        page = open_page(base_url_full + "/photos/", color_scheme=scheme)
+        assert page.evaluate("getComputedStyle(document.querySelector('.tile')).borderRadius") == "6px"
+    page = open_page(base_url_empty + "/photos/")
+    assert page.locator(".empty").inner_text().split() == "No photos yet. The first album is on its way.".split()
+    assert page.locator("#albums button").count() == 0
+    assert page.errors == []

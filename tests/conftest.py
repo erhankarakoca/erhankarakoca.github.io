@@ -80,12 +80,41 @@ def site_empty(tmp_path_factory) -> Path:
     return build(_clean_copy(root / "src"), root / "site")
 
 
+# Names with spaces, Turkish letters and URL-special characters must reach the browser intact.
+ISTANBUL_PHOTOS = [  # (file name, size): mixed 3:2, 2:3, 16:9 and 1:1
+    ("01 İstanbul akşam.jpg", (900, 600)), ("02.jpg", (600, 900)), ("03 a#b%c&d.jpg", (960, 540)),
+    ("04.jpg", (900, 600)), ("05.jpg", (600, 600)), ("06.jpg", (900, 600)), ("07.jpg", (600, 900)),
+]
+ALBUM_B_PHOTOS = [("b1.jpg", (900, 600)), ("b2.jpg", (600, 900)), ("b3.jpg", (600, 600))]
+CAPTION = 'A "caption" <b>& more</b>'
+
+
+def add_fixture_albums(src: Path) -> None:
+    """Write the fixture albums into the site copy SRC with prepare_album (no image is committed)."""
+    from tests.photo_helpers import make_scene_jpeg
+    from tools import prepare_photos as pp
+
+    for album_id, title, place, date, photos in (
+            ("istanbul", "Istanbul", "Istanbul, Türkiye", "2026-11", ISTANBUL_PHOTOS),
+            ("album-b", "Album B", "Place, country", "2026-08", ALBUM_B_PHOTOS)):
+        folder = src.parent / f"originals-{album_id}"
+        folder.mkdir()
+        for i, (name, size) in enumerate(photos):
+            make_scene_jpeg(folder / name, size, i)
+        pp.prepare_album(folder, src, album_id, title, place, date)
+    yml = src / "_data" / "albums.yml"
+    header, albums = pp._load_albums(yml)
+    next(a for a in albums if a["id"] == "istanbul")["photos"][1]["caption"] = CAPTION
+    pp._write_albums(yml, header, albums)
+
+
 @pytest.fixture(scope="session")
 def site_full(tmp_path_factory) -> Path:
     """The emptied repo with tests/fixtures/site/ overlaid, built."""
     root = tmp_path_factory.mktemp("full")
     src = _clean_copy(root / "src")
     shutil.copytree(FIXTURE_SITE, src, dirs_exist_ok=True)
+    add_fixture_albums(src)
     return build(src, root / "site")
 
 

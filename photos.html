@@ -4,8 +4,107 @@ permalink: /photos/
 nav: photos
 title: "Photos"
 description: "Photos by Erhan Karakoca."
+css: [photos.css]
+js:
+  - src: photos.js
 ---
+{%- comment -%}
+  Albums come from _data/albums.yml and may have been edited by hand, so they are normalised here:
+  - a photo counts only with a file name and a w and h above zero; an album with none is not shown;
+  - albums are ordered by date, newest first, and albums with the same month keep the file's order.
+    The date may be "2026-11" or "2026-11-05"; either shows as "November 2026";
+  - file names are percent-encoded for URLs (a space becomes %20, never +);
+  - all text is escaped for HTML and attributes.
+  The sort keys are "<month>|<1000 - position, 4 digits>|<position>|<number of photos>".
+{%- endcomment -%}
+{%- assign month_names = "January,February,March,April,May,June,July,August,September,October,November,December" | split: "," -%}
+{%- assign keys = "" | split: "," -%}
+{%- assign total = 0 -%}
+{%- for album in site.data.albums -%}
+  {%- assign usable = 0 -%}
+  {%- for p in album.photos -%}
+    {%- assign pw = p.w | append: "" | plus: 0 -%}
+    {%- assign ph = p.h | append: "" | plus: 0 -%}
+    {%- assign pf = p.file | append: "" | strip -%}
+    {%- if pf != "" and pw > 0 and ph > 0 -%}{%- assign usable = usable | plus: 1 -%}{%- endif -%}
+  {%- endfor -%}
+  {%- if usable > 0 -%}
+    {%- assign total = total | plus: usable -%}
+    {%- assign month = album.date | append: "" | strip | slice: 0, 7 -%}
+    {%- assign rank = 1000 | minus: forloop.index0 | prepend: "0000" | slice: -4, 4 -%}
+    {%- assign key = month | append: "|" | append: rank | append: "|" | append: forloop.index0 | append: "|" | append: usable -%}
+    {%- assign keys = keys | push: key -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- assign keys = keys | sort | reverse -%}
 <header class="phead">
   <h1>Photos</h1>
   <p><span class="ph">One line about your photography: what you like to shoot, or the camera you use.</span></p>
+  <div class="albums" id="albums" role="group" aria-label="Filter by album">
+{%- if keys.size > 0 %}
+    <button type="button" class="chip on" data-a="all" aria-pressed="true">All<span>{{ total }}</span></button>
+{%- for key in keys %}
+{%- assign parts = key | split: "|" -%}
+{%- assign ai = parts[2] | plus: 0 -%}
+{%- assign album = site.data.albums[ai] -%}
+{%- assign title = album.title | append: "" | strip -%}
+{%- if title == "" %}{% assign title = "Album" %}{% endif %}
+    <button type="button" class="chip" data-a="{{ parts[2] }}" aria-pressed="false">{{ title | escape }}<span>{{ parts[3] }}</span></button>
+{%- endfor %}
+{%- endif %}
+  </div>
 </header>
+
+<div id="gallery">
+{%- if keys.size == 0 %}
+  <div class="empty"><b>No photos yet.</b> <span>The first album is on its way.</span></div>
+{%- else %}
+{%- for key in keys %}
+{%- assign parts = key | split: "|" -%}
+{%- assign ai = parts[2] | plus: 0 -%}
+{%- assign album = site.data.albums[ai] -%}
+{%- assign count = parts[3] | plus: 0 -%}
+{%- assign title = album.title | append: "" | strip -%}
+{%- if title == "" %}{% assign title = "Album" %}{% endif %}
+{%- assign place = album.place | append: "" | strip -%}
+{%- assign d = album.date | append: "" | strip -%}
+{%- assign yr = d | slice: 0, 4 | plus: 0 -%}
+{%- assign mo = d | slice: 5, 2 | plus: 0 -%}
+{%- assign when = "" -%}
+{%- if yr > 0 and mo >= 1 and mo <= 12 -%}
+  {%- assign mi = mo | minus: 1 -%}
+  {%- assign when = month_names[mi] | append: " " | append: yr -%}
+{%- endif -%}
+{%- assign id = album.id | append: "" | strip | url_encode | replace: "+", "%20" -%}
+{%- assign n = 0 %}
+  <section class="album" data-a="{{ parts[2] }}" data-title="{{ title | escape }}" data-place="{{ place | escape }}" data-when="{{ when | escape }}" aria-label="{{ title | escape }}">
+    <div class="ahead"><h2>{{ title | escape }}</h2><div class="where">{% if place != "" %}{{ place | escape }} · {% endif %}{% if when != "" %}<b>{{ when }}</b> · {% endif %}{{ count }} photo{% if count != 1 %}s{% endif %}</div></div>
+    <div class="rows">
+{%- for p in album.photos -%}
+  {%- assign pw = p.w | append: "" | plus: 0 -%}
+  {%- assign ph = p.h | append: "" | plus: 0 -%}
+  {%- assign pf = p.file | append: "" | strip -%}
+  {%- if pf != "" and pw > 0 and ph > 0 -%}
+    {%- assign n = n | plus: 1 -%}
+    {%- assign file = pf | url_encode | replace: "+", "%20" -%}
+    {%- assign alt = title | append: ", photo " | append: n | append: " of " | append: count -%}
+    {%- assign caption = p.caption | append: "" | strip %}
+      <button type="button" class="tile" style="--r:{{ pw | times: 1.0 | divided_by: ph | round: 4 }}" aria-label="Open {{ alt | escape }}"{% if caption != "" %} data-caption="{{ caption | escape }}"{% endif %}><img src="/assets/photos/{{ id }}/thumb/{{ file }}" data-full="/assets/photos/{{ id }}/{{ file }}" width="{{ pw }}" height="{{ ph }}" alt="{{ alt | escape }}" loading="lazy" decoding="async"></button>
+  {%- endif -%}
+{%- endfor %}
+    </div>
+  </section>
+{%- endfor %}
+{%- endif %}
+</div>
+
+<dialog class="viewer" id="viewer" aria-label="Photo viewer">
+  <div class="stage" id="stage">
+    <div class="count" id="vcount"></div>
+    <button type="button" class="vbtn close" id="vclose" aria-label="Close">✕</button>
+    <img id="vimg" alt="">
+    <div class="vcap" id="vcap"><b></b><span></span></div>
+    <button type="button" class="vbtn prev" id="vprev" aria-label="Previous photo">←</button>
+    <button type="button" class="vbtn next" id="vnext" aria-label="Next photo">→</button>
+  </div>
+</dialog>
