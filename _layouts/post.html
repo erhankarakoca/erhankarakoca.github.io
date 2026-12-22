@@ -29,7 +29,7 @@ layout: default
 {%- if page.next %}
     <a class="r" href="{{ page.next.url }}"><small>Newer post →</small><b>{{ page.next.title | escape }}</b></a>
 {%- endif %}
-    <a class="all{% if page.previous and page.next %} wide{% elsif page.previous %} r{% endif %}" href="/blog/"><small>Blog</small><b>All posts →</b></a>
+    <a class="all{% if page.previous and page.next %} wide{% elsif page.previous %} r{% elsif page.next %} l{% else %} solo{% endif %}" href="/blog/"><small>Blog</small><b>All posts →</b></a>
   </nav>
 </article>
 

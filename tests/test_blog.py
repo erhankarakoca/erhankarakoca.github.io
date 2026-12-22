@@ -174,3 +174,22 @@ def test_hand_typed_post_pages_read_well(site_hand):
     assert not soup(site_hand, "/blog/2026/bare/").select_one(".tags")
     assert [t.get_text() for t in soup(site_hand, "/blog/2026/str/").select(".tags .tag")] == ["Wireless"]
     assert not soup(site_hand, "/blog/2026/blanks/").select_one("p.lead")
+
+
+# --- odd posts: wide tables, indented code, maths in headings, repeated headings, neighbours ---
+
+def test_odd_post_builds_with_table_and_indented_code(site_odd):
+    s = soup(site_odd, "/blog/2026/odd/")
+    assert s.select_one(".prose table")
+    assert s.select_one(".prose pre code")
+    assert len(s.select(".prose h2")) == 3
+    ids = [h["id"] for h in s.select(".prose h2")]
+    assert len(set(ids)) == 3
+
+
+def test_every_page_links_the_feed(site_full):
+    for path in ("/", "/blog/", "/blog/2026/long/", "/blog/2025/old/", "/reading/"):
+        s = soup(site_full, path)
+        links = s.select('link[type="application/atom+xml"]')
+        assert len(links) == 1, path
+        assert links[0]["href"].endswith("/feed.xml")

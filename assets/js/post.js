@@ -62,12 +62,14 @@
 
   /* equations: kramdown writes \( ... \) inline and \[ ... \] for display; code is skipped by KaTeX */
   if (window.renderMathInElement) {
-    window.renderMathInElement(prose, {
+    var opts = {
       delimiters: [
         { left: '\\[', right: '\\]', display: true },
         { left: '\\(', right: '\\)', display: false }
       ],
       throwOnError: false
-    });
+    };
+    window.renderMathInElement(prose, opts);
+    if (tocEl) window.renderMathInElement(tocEl, opts);  /* headings with maths show it rendered in the contents list too */
   }
 })();

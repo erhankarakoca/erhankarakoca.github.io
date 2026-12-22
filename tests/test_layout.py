@@ -113,3 +113,10 @@ def test_normal_page_content_and_footer_in_wrap(site_extra):
     assert s.select_one("#c").find_parent(class_="wrap") is not None
     assert s.select_one("footer").find_parent(class_="wrap") is not None
     assert len(s.select("nav.top")) == 1
+
+
+@pytest.mark.parametrize("path", PAGES)
+def test_every_page_links_the_feed(site_empty, path):
+    links = soup(site_empty, path).select('link[type="application/atom+xml"]')
+    assert len(links) == 1
+    assert links[0]["href"] == "https://erhankarakoca.github.io/feed.xml"

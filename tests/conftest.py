@@ -89,6 +89,26 @@ def site_full(tmp_path_factory) -> Path:
     return build(src, root / "site")
 
 
+def _overlay_build(tmp_path_factory, name: str, fixture: str | None) -> Path:
+    root = tmp_path_factory.mktemp(name)
+    src = _clean_copy(root / "src")
+    if fixture:
+        shutil.copytree(REPO / "tests" / "fixtures" / fixture, src, dirs_exist_ok=True)
+    return build(src, root / "site")
+
+
+@pytest.fixture(scope="session")
+def site_odd(tmp_path_factory) -> Path:
+    """Emptied repo plus tests/fixtures/odd/: a wide table, indented code, odd headings; three posts."""
+    return _overlay_build(tmp_path_factory, "odd", "odd")
+
+
+@pytest.fixture(scope="session")
+def site_one(tmp_path_factory) -> Path:
+    """Emptied repo plus tests/fixtures/one/: a blog with a single post."""
+    return _overlay_build(tmp_path_factory, "one", "one")
+
+
 def soup(site: Path, url_path: str) -> BeautifulSoup:
     """Parse a built page: "/reading/" resolves to site/reading/index.html."""
     rel = url_path.lstrip("/")
@@ -126,6 +146,22 @@ def base_url_empty(site_empty):
 @pytest.fixture(scope="session")
 def base_url_full(site_full):
     server = _serve(site_full)
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture(scope="session")
+def base_url_odd(site_odd):
+    server = _serve(site_odd)
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture(scope="session")
+def base_url_one(site_one):
+    server = _serve(site_one)
     yield f"http://127.0.0.1:{server.server_address[1]}"
     server.shutdown()
     server.server_close()

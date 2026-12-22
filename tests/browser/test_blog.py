@@ -100,3 +100,79 @@ def test_themes_switch_on_post(base_url_full, open_page):
     bg = page.evaluate("getComputedStyle(document.querySelector('.highlight pre')).backgroundColor")
     page.click("#themeBtn")
     assert page.evaluate("getComputedStyle(document.querySelector('.highlight pre')).backgroundColor") != bg
+
+
+ODD = "/blog/2026/odd/"
+CARDS = "[...document.querySelectorAll('nav.pn a')].map(a=>{const r=a.getBoundingClientRect();return [a.querySelector('small').textContent, Math.round(r.left), Math.round(r.top), Math.round(r.width)]})"
+
+
+def test_odd_post_fits_a_phone_and_scrolls_inside_its_boxes(base_url_odd, open_page):
+    page = open_page(base_url_odd + ODD, width=360)
+    assert page.evaluate(NO_OVERFLOW)
+    assert page.evaluate("(()=>{const e=document.querySelector('.prose table');return e.scrollWidth>e.clientWidth && getComputedStyle(e).overflowX==='auto'})()")
+    assert page.evaluate("document.querySelectorAll('.prose pre').length") == 2  # indented (Rouge) and raw HTML
+    assert page.evaluate("[...document.querySelectorAll('.prose pre')].every(e=>e.scrollWidth>e.clientWidth && getComputedStyle(e).overflowX==='auto')")
+    assert page.evaluate("(()=>{const e=document.querySelector('.katex-display');return e.scrollWidth>e.clientWidth && getComputedStyle(e).overflowX==='auto'})()")
+    assert page.errors == []
+
+
+def test_indented_code_looks_like_fenced_code(base_url_odd, open_page):
+    page = open_page(base_url_odd + ODD)
+    styles = page.evaluate("[...document.querySelectorAll('.prose pre')].map(p=>{const s=getComputedStyle(p);return [s.backgroundColor,s.borderRadius,s.fontFamily]})")
+    assert len(styles) == 2
+    for bg, radius, font in styles:
+        assert bg == "rgb(12, 18, 48)" and radius == "14px" and "JetBrains Mono" in font
+
+
+def test_table_cells_have_padding_and_header_is_stronger(base_url_odd, open_page):
+    page = open_page(base_url_odd + ODD)
+    pad = page.evaluate("[...document.querySelectorAll('.prose td, .prose th')].map(c=>parseFloat(getComputedStyle(c).paddingLeft))")
+    assert pad and all(p > 0 for p in pad)
+    assert page.evaluate("getComputedStyle(document.querySelector('.prose th')).fontWeight") >= "700"
+    assert page.evaluate("getComputedStyle(document.querySelector('.prose td')).fontWeight") < "700"
+    assert page.evaluate("getComputedStyle(document.querySelector('.prose th')).textAlign") == "left"
+    assert page.evaluate("getComputedStyle(document.querySelectorAll('.prose th')[1]).textAlign") == "right"
+    assert page.evaluate("getComputedStyle(document.querySelector('.prose td')).borderBottomStyle") == "solid"
+
+
+def test_toc_renders_maths_and_anchors_work(base_url_odd, open_page):
+    page = open_page(base_url_odd + ODD)
+    toc = page.locator("#toc")
+    assert toc.locator(".katex").count() == 1
+    assert "\\(" not in toc.inner_text() and "\\)" not in toc.inner_text()
+    hrefs = page.evaluate("[...document.querySelectorAll('#toc a')].map(a=>a.getAttribute('href'))")
+    assert len(set(hrefs)) == 3
+    for h in hrefs:
+        assert page.evaluate(f"document.querySelectorAll('[id=\"{h[1:]}\"]').length") == 1
+    page.click("#toc li:nth-child(2) a")
+    assert page.evaluate("location.hash") == hrefs[1]
+    assert page.evaluate("document.querySelectorAll('.prose h2')[1].getBoundingClientRect().top") < 200
+    assert page.errors == []
+
+
+def test_neighbour_cards_are_tidy(base_url_odd, base_url_one, open_page):
+    def cards(base, path):
+        return {c[0]: c for c in open_page(base + path).evaluate(CARDS)}
+
+    # [label, left, top, width]
+    oldest = cards(base_url_odd, "/blog/2026/first/")
+    assert sorted(oldest) == ["Blog", "Newer post →"]
+    assert oldest["Blog"][2] == oldest["Newer post →"][2]  # one row
+    assert oldest["Blog"][1] < oldest["Newer post →"][1]  # All posts on the free left side
+    assert oldest["Blog"][3] == oldest["Newer post →"][3] < 400
+
+    newest = cards(base_url_odd, "/blog/2026/last/")
+    assert sorted(newest) == ["Blog", "← Older post"]
+    assert newest["Blog"][2] == newest["← Older post"][2]
+    assert newest["← Older post"][1] < newest["Blog"][1]
+    assert newest["Blog"][3] == newest["← Older post"][3] < 400
+
+    mid = cards(base_url_odd, "/blog/2026/odd/")
+    assert mid["← Older post"][2] == mid["Newer post →"][2]
+    assert mid["← Older post"][1] < mid["Newer post →"][1]
+    assert mid["Blog"][2] > mid["Newer post →"][2]  # full-width row below
+    assert mid["Blog"][1] == mid["← Older post"][1]
+    assert mid["Blog"][3] > 600
+
+    only = cards(base_url_one, "/blog/2026/only/")
+    assert list(only) == ["Blog"] and only["Blog"][3] > 600
