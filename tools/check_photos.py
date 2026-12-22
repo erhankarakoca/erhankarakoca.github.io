@@ -38,6 +38,8 @@ MEDIA_SUFFIXES = {".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".webp", ".gif", ".t
                   ".psd", ".dng", ".cr2", ".cr3", ".crw", ".nef", ".nrw", ".arw", ".orf", ".raf", ".rw2", ".pef",
                   ".srw", ".raw", ".3fr", ".mov", ".mp4", ".m4v", ".avi", ".mkv", ".webm", ".3gp", ".3g2", ".mts",
                   ".wmv"}
+SIDECAR_SUFFIXES = {".gpx", ".kml", ".kmz", ".srt"}
+SIDECAR = "can hold a location (sidecar file)"
 UNSUPPORTED = "unsupported type, export as JPEG, PNG or WebP"
 HAS_GPS = "has a GPS position"
 AFTER_END = "has data after the end of the picture"
@@ -74,14 +76,12 @@ def check_exif(block: bytes, depth: int = 0) -> None:
     end = "<" if block[:2] == b"II" else ">"
     u16 = lambda at: struct.unpack_from(end + "H", block, at)[0]
     u32 = lambda at: struct.unpack_from(end + "I", block, at)[0]
-    queue = [u32(4)]
+    queue = [u32(4)]  # a directory offset of 0 is allowed only as the end of the chain
     seen = set()
     try:
         while queue:
             at = queue.pop()
-            if at == 0:
-                continue
-            if at in seen or len(seen) >= MAX_DIRECTORIES or at + 2 > len(block):
+            if at in seen or at == 0 or len(seen) >= MAX_DIRECTORIES or at + 2 > len(block):
                 raise Reject(UNREADABLE_EXIF)
             seen.add(at)
             count = u16(at)
@@ -108,7 +108,8 @@ def check_exif(block: bytes, depth: int = 0) -> None:
                     queue.append(u32(where))
                 elif tag == 700:  # XMP packet inside the TIFF
                     _no_marker(block[where:where + size])
-            queue.append(u32(at + 2 + count * 12))  # the next directory in the chain
+            if u32(at + 2 + count * 12):
+                queue.append(u32(at + 2 + count * 12))  # the next directory in the chain
             _check_thumbnail(block, fields, u32, depth)
     except struct.error:
         raise Reject(UNREADABLE_EXIF)
@@ -181,8 +182,35 @@ def _check_app(marker: int, body: bytes, depth: int) -> None:
         return
     elif marker == 0xEE and body.startswith(b"Adobe"):
         return
+    elif marker == 0xED and _is_macos_app13(body):
+        return
     else:
         raise Reject(f"has an unsupported JPEG segment (APP{marker - 0xE0})")
+
+
+PHOTOSHOP_ID = b"Photoshop 3.0\x00"
+MACOS_RESOURCES = {0x0404: 0, 0x0425: 16}  # resource id -> the only data length accepted
+
+
+def _is_macos_app13(body: bytes) -> bool:
+    """True if BODY is `Photoshop 3.0\\0` plus only the empty 0x0404 and 16-byte 0x0425 8BIM resources
+    that macOS writes. Any other resource (IPTC is 0x0404 with data) can name a place."""
+    if not body.startswith(PHOTOSHOP_ID):
+        return False
+    pos = len(PHOTOSHOP_ID)
+    while pos < len(body):
+        if body[pos:pos + 4] != b"8BIM" or pos + 7 > len(body):
+            return False
+        rid = struct.unpack_from(">H", body, pos + 4)[0]
+        pos += 6
+        pos += 1 + body[pos] + (1 + body[pos]) % 2  # Pascal name, padded to an even length
+        if pos + 4 > len(body):
+            return False
+        size = struct.unpack_from(">I", body, pos)[0]
+        if MACOS_RESOURCES.get(rid) != size:
+            return False
+        pos += 4 + size + (size & 1)
+    return pos == len(body)
 
 
 # ---- PNG ----------------------------------------------------------------------
@@ -297,14 +325,26 @@ def check_text(path: Path, data: bytes) -> None:
         _no_marker(data)
 
 
+def is_sidecar(path: Path) -> bool:
+    """A file that holds locations by nature, or a photo/video name plus another suffix (IMG_1.jpg.json)."""
+    suffixes = [x.lower() for x in path.suffixes]
+    return bool(suffixes) and (suffixes[-1] in SIDECAR_SUFFIXES or any(x in MEDIA_SUFFIXES for x in suffixes[:-1]))
+
+
 def check_file(path: Path) -> Optional[str]:
     """None if PATH is accepted, else the reason it is reported."""
     try:
         if path.is_symlink():
             return "is a symbolic link"
-        if path.name == ".DS_Store" or path.suffix.lower() in NON_IMAGE_SUFFIXES:
+        if path.name == ".DS_Store":
+            return None
+        if is_sidecar(path):
+            return SIDECAR
+        if path.suffix.lower() in NON_IMAGE_SUFFIXES:
             return None
         data = path.read_bytes()
+        if path.suffix.lower() == ".pdf":
+            return None if data.startswith(b"%PDF-") else UNSUPPORTED
         if data[:2] == b"\xff\xd8":
             check_jpeg(data)
         elif data[:8] == b"\x89PNG\r\n\x1a\n":

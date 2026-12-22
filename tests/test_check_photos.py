@@ -113,7 +113,7 @@ def test_gps_jpeg_under_any_name_is_reported(tmp_path, name):
 
 
 def test_clean_jpeg_under_odd_names_passes(tmp_path):
-    for name in ("photo.jfif", "photo.jpg.bak", "photo"):
+    for name in ("photo.jfif", "photo"):
         make_plain_jpeg(tmp_path / name, size=(40, 30))
     assert cp.find_gps(tmp_path) == []
 
@@ -572,3 +572,73 @@ def test_runs_on_the_system_python(tmp_path):
     bad = make_gps_jpeg(tmp_path / "bad.jpg", size=(40, 30))
     res = subprocess.run(["/usr/bin/python3", script, str(tmp_path)], capture_output=True, text=True)
     assert res.returncode == 1 and f"{bad}: has a GPS position" in res.stdout
+
+
+# ---- fix round 3 ---------------------------------------------------------------
+
+def app13(*resources, name=b"\x00\x00", ident=b"Photoshop 3.0\x00") -> bytes:
+    """An APP13 segment (marker byte + body) holding 8BIM resources given as (id, data)."""
+    body = ident
+    for rid, data in resources:
+        body += b"8BIM" + struct.pack(">H", rid) + name + struct.pack(">I", len(data)) + data + b"\x00" * (len(data) & 1)
+    return b"\xed" + body
+
+
+def test_macos_app13_with_only_the_two_known_resources_is_accepted(tmp_path):
+    jpeg_with_app1(tmp_path / "a.jpg", app13((0x0404, b""), (0x0425, b"\x11" * 16)))
+    jpeg_with_app1(tmp_path / "b.jpg", app13((0x0425, b"\x11" * 16)))
+    jpeg_with_app1(tmp_path / "c.jpg", app13())
+    assert reasons(tmp_path) == {}
+
+
+@pytest.mark.parametrize("name,segment", [
+    ("iptc", app13((0x0404, b"\x1c\x02\x5a\x00\x05Paris"))),         # IPTC data can name a place
+    ("digest-size", app13((0x0425, b"\x11" * 15))),
+    ("other-id", app13((0x0404, b""), (0x03ED, b"\x00" * 16))),
+    ("trailing", app13((0x0404, b"")) + b"junk"),
+    ("cut", app13((0x0425, b"\x11" * 16))[:-3]),
+    ("not-photoshop", app13((0x0404, b""), ident=b"Photoshop 4.0\x00")),
+])
+def test_other_app13_content_is_reported(tmp_path, name, segment):
+    jpeg_with_app1(tmp_path / "x.jpg", segment)
+    assert list(reasons(tmp_path)) == ["x.jpg"]
+
+
+@pytest.mark.skipif(shutil.which("sips") is None, reason="sips only exists on macOS")
+def test_a_jpeg_written_by_sips_is_accepted(tmp_path):
+    Image.new("RGB", (64, 48), (10, 120, 200)).save(tmp_path / "in.png")
+    done = subprocess.run(["sips", "-s", "format", "jpeg", str(tmp_path / "in.png"), "--out", str(tmp_path / "out.jpg")],
+                          capture_output=True)
+    assert done.returncode == 0
+    (tmp_path / "in.png").unlink()
+    assert cp.find_problems(tmp_path) == []
+
+
+@pytest.mark.parametrize("name", ["track.gpx", "places.kml", "places.KMZ", "subs.srt", "IMG_1.jpg.json", "IMG_1.HEIC.json",
+                                  "clip.mov.txt", "a.png.yml", "x.mp4.xml", "photo.jpg.bak"])
+def test_sidecar_files_are_reported(tmp_path, name):
+    write(tmp_path, name, b"{}\n")
+    assert reasons(tmp_path) == {name: "can hold a location (sidecar file)"}
+
+
+def test_ordinary_names_with_dots_still_pass(tmp_path):
+    for name in ("jquery.min.js", "katex.min.css", "data.v2.json", "notes.final.txt", "my.photo.notes.md"):
+        write(tmp_path, name, b"x\n")
+    assert reasons(tmp_path) == {}
+
+
+def test_pdf_is_accepted_only_with_pdf_content(tmp_path):
+    write(tmp_path, "paper.pdf", b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<<>>\nendobj\n%%EOF\n")
+    write(tmp_path, "fake.pdf", b"just text\n")
+    write(tmp_path, "jpeg.pdf", jpeg_bytes())
+    assert set(reasons(tmp_path)) == {"fake.pdf", "jpeg.pdf"}
+
+
+def test_exif_directory_offset_zero_is_reported_except_as_a_chain_end(tmp_path):
+    for name, dirs in (("ifd0", None), ("exifptr", [[(0x8769, 4, 1, 0)]]), ("interop", [[(0xA005, 4, 1, 0)]])):
+        block = tiff_block(dirs or [[(0x010F, 3, 1, 1)]], prefix=b"Exif\x00\x00")
+        if dirs is None:
+            block = block[:6 + 4] + b"\x00\x00\x00\x00" + block[6 + 8:]
+        jpeg_with_app1(tmp_path / f"{name}.jpg", b"\xe1" + block)
+    jpeg_with_app1(tmp_path / "ok.jpg", b"\xe1" + tiff_block([[(0x010F, 3, 1, 1)]], prefix=b"Exif\x00\x00"))
+    assert set(reasons(tmp_path)) == {"ifd0.jpg", "exifptr.jpg", "interop.jpg"}
