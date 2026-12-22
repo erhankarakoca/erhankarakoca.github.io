@@ -2,12 +2,13 @@
    mount() runs a sim in its canvas. The PHY panel has four scenes, picked by the tabs. The start-up code is at the end.
    The theme switch comes from theme.js; d3 and topojson-client are used for the coastlines only. */
 /* ---------- theme: night (dark) and day (light) palettes for the scenes ----------
-   fg: lines and text; acc/acc2: amber and rose; bg: the scene panel (text outlines, fills that hide what is behind);
+   fg: lines and text; acc/acc2: amber and rose; accInk/acc2Ink: amber and rose for text, darker by day so that small text stays
+   readable (--acc-ink and --acc2-ink in site.css); bg: the scene panel (text outlines, fills that hide what is behind);
    wh: highlight cores (white at night, near-black ink by day). The scenes read these every frame, so a switch
    changes the colours without restarting anything. */
 const THEMES={
-  dark:{day:false,fg:[236,232,222],acc:[255,181,71],acc2:[255,96,146],bg:[7,11,26],wh:[255,255,255]},
-  light:{day:true,fg:[28,36,66],acc:[224,138,0],acc2:[216,27,96],bg:[234,240,247],wh:[18,24,47]}
+  dark:{day:false,fg:[236,232,222],acc:[255,181,71],acc2:[255,96,146],accInk:[255,181,71],acc2Ink:[255,96,146],bg:[7,11,26],wh:[255,255,255]},
+  light:{day:true,fg:[28,36,66],acc:[224,138,0],acc2:[216,27,96],accInk:[163,96,12],acc2Ink:[194,24,91],bg:[234,240,247],wh:[18,24,47]}
 };
 let PAL,BG,WH;
 function applyTheme(){PAL=THEMES[document.documentElement.dataset.theme==='light'?'light':'dark'];BG=PAL.bg;WH=PAL.wh;}
@@ -68,9 +69,9 @@ function steps(ctx,labels,active,extra,w){
   const k=STILL?1:sm((now-S.t0)/.5),lines=Array.isArray(extra)?extra:[extra];
   if(STILL||!S.shown||S.shown.length!==lines.length||now-S.tu>.3){S.shown=lines.slice();S.tu=now;}
   ctx.font='700 11px Manrope, sans-serif';
-  if(narrow){ctx.fillStyle=C(PAL.acc,.4+.6*k);htext(ctx,`${active+1}/${labels.length}   ${labels[active]}`,20,28);}
+  if(narrow){ctx.fillStyle=C(PAL.accInk,.4+.6*k);htext(ctx,`${active+1}/${labels.length}   ${labels[active]}`,20,28);}
   else{let x=20;const xs=[];labels.forEach((s,i)=>{const on=i===active,txt=`${i+1}  ${s}`,tw=ctx.measureText(txt).width;xs.push([x,tw]);
-      ctx.fillStyle=on?C(PAL.acc,.45+.55*k):C(PAL.fg,i<active?.55:.3);htext(ctx,txt,x,28);x+=tw+18;});
+      ctx.fillStyle=on?C(PAL.accInk,.45+.55*k):C(PAL.fg,i<active?.55:.3);htext(ctx,txt,x,28);x+=tw+18;});
     const A=xs[Math.min(S.prev,xs.length-1)],B=xs[Math.min(active,xs.length-1)];ctx.fillStyle=C(PAL.acc,.85);ctx.fillRect(A[0]+(B[0]-A[0])*k,34,A[1]+(B[1]-A[1])*k,1.5);}
   let y=53;ctx.font='600 12px Manrope, sans-serif';const mw=narrow?w-40:Math.min(w-40,780);
   S.shown.forEach((L,i)=>{if(i===0){ctx.fillStyle=C(PAL.fg,.76*k);ctx.save();ctx.translate(0,(1-k)*5);y=wrapText(ctx,L,20,y,mw,17);ctx.restore();}
@@ -122,9 +123,14 @@ function globeSim(){
   const orbit=(u,Om)=>{const x=RS*Math.cos(u),z=RS*Math.sin(u),y1=-z*Math.sin(INC),z1=z*Math.cos(INC),c=Math.cos(Om),s=Math.sin(Om);return [x*c+z1*s,y1,-x*s+z1*c];};
   const occl=q=>q.z>0&&(q.X*q.X+q.Y*q.Y)<1;
   let sp=[],route=null,routeT=-99;
-  const TAU=Math.PI*2,LOCD=8.5,ER=6371;let mode='route',loc=null;const rNoise=new Map();
+  const TAU=Math.PI*2,LOCD=8.5,ER=6371;let mode='route',loc=null,cut=false;const rNoise=new Map();
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nrm=a=>{const l=Math.hypot(...a);return a.map(x=>x/l);};
   const dot3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  // how well a place on the ground can be seen: 1 in view, 0 from the horizon on (it lies at depth -1/f, seen from f radii away).
+  // On the last few degrees before it a route or a localisation fades out; pickRoute and pickLoc choose places that are in full view.
+  // A still picture does not fade: a place is in it or not
+  const EDGE=.2,sight=v=>{const d=-P(cam,...v).z-1/cam.f;return d<=0?0:STILL?1:sm(d/(EDGE-1/cam.f));};
+  const routeSight=()=>Math.min(sight(route.a.v),sight(route.b.v));
   function visSats(v,minEl){const r=[];sp.forEach((o,i)=>{const d=[o[0]-v[0],o[1]-v[1],o[2]-v[2]],el=dot3(d,v)/Math.hypot(...d);if(el>minEl)r.push([el,i]);});return r.sort((a,b)=>b[0]-a[0]).map(e=>e[1]);}
   function pickLoc(t){const pool=land.length?land:all;
     for(let tr=0;tr<80;tr++){const v=pool[(Math.random()*pool.length)|0];if(P(cam,...v).z>-.62||Math.abs(v[1])>.85)continue;if(visSats(v,.25).length<4)continue;
@@ -134,7 +140,7 @@ function globeSim(){
   function sCirc(ctx,c,rho,n){const ax=Math.abs(c[1])<.9?[0,1,0]:[1,0,0],e1=nrm(cross(c,ax)),e2=cross(c,e1);let pen=false;ctx.beginPath();
     for(let k=0;k<=n;k++){const th=k/n*TAU,cr=Math.cos(rho),sr=Math.sin(rho),ct=Math.cos(th),st=Math.sin(th),p=[0,1,2].map(d=>cr*c[d]+sr*(ct*e1[d]+st*e2[d])),q=P(cam,...p);if(q.z<0){pen?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y);pen=true;}else pen=false;}}
   function pickRoute(t){
-    const vis=cities.filter(c=>P(cam,...c.v).z<-.2);if(vis.length<2){route=null;return;}
+    const vis=cities.filter(c=>P(cam,...c.v).z<-EDGE);if(vis.length<2){route=null;return;}
     let best=null;for(let tries=0;tries<30;tries++){const a=vis[(Math.random()*vis.length)|0],b=vis[(Math.random()*vis.length)|0];if(a===b||dot3(a.v,b.v)>.6)continue;
       const bp=bestPath(a.v,b.v);if(!bp)continue;const dt=bp.dt;
       if(!best||dt<best.dt)best={a,b,path:bp.path,dt};if(dt<1.18)break;}
@@ -151,6 +157,8 @@ function globeSim(){
   function reroute(t){const bp=bestPath(route.a.v,route.b.v);if(!bp)return;
     if(bp.dt>1.6&&t-routeT<6){routeT=t-6;return;}
     if(bp.path.join()!==route.path.join()){route.old=route.path;route.oldT=t;route.path=bp.path;}}
+  // on to the other job: from a route to a localisation and back
+  function next(t){if(mode==='loc'){mode='route';loc=null;pickRoute(t);}else{route=null;if(pickLoc(t))mode='loc';else pickRoute(t);}}
   // the camera: a slow turn, plus the drag and the mouse
   function turn(dt,t){hx+=(hxT-hx)*Math.min(1,dt*2.5);hy+=(hyT-hy)*Math.min(1,dt*2.5);cam.yaw=-.35+t*.05+extraYaw+hx*.22;cam.pitch+=(pitchT+hy*.1-cam.pitch)*Math.min(1,dt*5);}
   return {
@@ -159,12 +167,15 @@ function globeSim(){
     drag(dx,dy){extraYaw+=dx*.008;pitchT=Math.max(-.3,Math.min(1.1,pitchT+dy*.005));},
     // a still globe was dragged: point the camera there, and once an end of the route is out of sight show a route that is in view
     // (picked as of the start, so it is fully drawn)
-    turned(t){turn(1,t);if(!route||P(cam,...route.a.v).z>=0||P(cam,...route.b.v).z>=0)pickRoute(0);},
+    turned(t){turn(1,t);if(!route||!routeSight())pickRoute(0);},
     step(dt,t){turn(dt,t);sp=sats.map(s=>orbit(s.u0+NM*t,s.Om));links=linkNow();if(route&&t-route.rt>.5){route.rt=t;reroute(t);}
-      if(mode==='route'){if(!route)pickRoute(t);else if(t-routeT>6.5){route=null;if(pickLoc(t))mode='loc';else pickRoute(t);}}
-      else if(t-loc.t0>LOCD){mode='route';loc=null;pickRoute(t);}},
+      if(mode==='route'&&!route)pickRoute(t);
+      else{const [t0,len,seen]=mode==='loc'?[loc.t0,LOCD,sight(loc.v)]:[routeT,6.5,routeSight()];
+        if(!seen||t-t0>len)next(t);
+        if(!seen){cut=true;if(!route&&!loc)next(t);}}},   // ended early, behind the globe: go on at once, with a localisation if there is no route
     draw(ctx,w,h,t){
       const fg=PAL.fg,acc=PAL.acc,acc2=PAL.acc2,R=cam.s;
+      if(cut){STEPS.delete(ctx.canvas);cut=false;}   // the caption must not go on telling about what was cut off
       if(!PAL.day)for(const [sx,sy,sa,sp2] of stars){ctx.fillStyle=C(fg,sa*(.6+.4*Math.sin(t*.8+sp2)));ctx.fillRect(sx,sy,1.1,1.1);}
       let g=ctx.createRadialGradient(cam.cx,cam.cy,R*.9,cam.cx,cam.cy,R*1.45);g.addColorStop(0,C(acc2,PAL.day?.11:.22));g.addColorStop(1,C(acc2,0));ctx.fillStyle=g;ctx.beginPath();ctx.arc(cam.cx,cam.cy,R*1.45,0,Math.PI*2);ctx.fill();
       g=ctx.createRadialGradient(cam.cx-R*.35,cam.cy-R*.4,R*.1,cam.cx,cam.cy,R);g.addColorStop(0,PAL.day?'#f1f7fc':'#16224a');g.addColorStop(1,PAL.day?'#b7cfe5':'#080d20');ctx.fillStyle=g;ctx.beginPath();ctx.arc(cam.cx,cam.cy,R,0,Math.PI*2);ctx.fill();
@@ -194,7 +205,7 @@ function globeSim(){
       for(const c of cities){const q=P(cam,...c.v);if(q.z>=0)continue;ctx.fillStyle=C(fg,.75);ctx.beginPath();ctx.arc(q.x,q.y,1.8,0,Math.PI*2);ctx.fill();}
       // routed data
       if(route){
-        const age=t-routeT,fade=Math.min(1,age*2,(6.5-age)*2);
+        const age=t-routeT,fade=Math.min(1,age*2,(6.5-age)*2,routeSight());
         const pts=[P(cam,...route.a.v),...route.path.map(i=>sq[i]),P(cam,...route.b.v)],oa=1-(t-route.oldT)/.9;
         if(route.old&&oa>0){const po=[pts[0],...route.old.map(i=>sq[i]),pts[pts.length-1]];ctx.lineWidth=1.6;ctx.beginPath();po.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.strokeStyle=C(acc,.5*oa*fade);ctx.stroke();ctx.lineWidth=1;}
         for(const [lw,al] of [[5,.16],[1.6,.95]]){ctx.lineWidth=lw;ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.strokeStyle=C(acc,al*fade);ctx.stroke();}
@@ -213,7 +224,7 @@ function globeSim(){
         steps(ctx,['uplink','inter-satellite hops','downlink'],lead===0?0:lead>=seg.length-1?2:1,`${route.a.n} → ${route.b.n}   ·   ${route.path.length-1} hops through the constellation`,w);
       }
       // localization: the user terminal cooperates, so each satellite measures its range to it (round-trip time); each range is a circle on the ground
-      if(loc){const age=t-loc.t0,fade=Math.max(0,Math.min(1,age*2,(LOCD-age)*2)),v=loc.v,tq=P(cam,...v),st=age<1.4?0:age<4.4?1:2;
+      if(loc){const age=t-loc.t0,fade=Math.max(0,Math.min(1,age*2,(LOCD-age)*2,sight(loc.v))),v=loc.v,tq=P(cam,...v),st=age<1.4?0:age<4.4?1:2;
         const err=.06*Math.exp(-Math.max(0,age-1.4)/1.1)+.0005;ctx.lineWidth=1;
         for(let m=0;m<3;m++){const pr=(age*.7+m/3)%1;ctx.strokeStyle=C(acc2,(1-pr)*.7*fade);sCirc(ctx,v,.01+pr*.13,48);ctx.stroke();}
         const vis=visSats(v,.17).slice(0,4).filter(i=>!occl(sq[i]));let n=0;
@@ -236,8 +247,8 @@ function globeSim(){
       }
       // which of the two jobs is running
       ctx.font='700 11px Manrope, sans-serif';ctx.textAlign='right';
-      if(w<500){ctx.fillStyle=C(acc,1);htext(ctx,mode==='loc'?'localize':'communicate',w-20,28);}
-      else{ctx.fillStyle=mode==='loc'?C(acc,1):C(fg,.3);htext(ctx,'localize',w-20,28);const wl=ctx.measureText('localize').width;ctx.fillStyle=mode==='route'?C(acc,1):C(fg,.3);htext(ctx,'communicate',w-20-wl-16,28);}
+      if(w<500){ctx.fillStyle=C(PAL.accInk,1);htext(ctx,mode==='loc'?'localize':'communicate',w-20,28);}
+      else{ctx.fillStyle=mode==='loc'?C(PAL.accInk,1):C(fg,.3);htext(ctx,'localize',w-20,28);const wl=ctx.measureText('localize').width;ctx.fillStyle=mode==='route'?C(PAL.accInk,1):C(fg,.3);htext(ctx,'communicate',w-20-wl-16,28);}
       ctx.textAlign='left';
     }
   };
@@ -426,7 +437,7 @@ function lossSim(){
     step(dt,t){if(t-tStart>11)reset(t);turn(dt,t);
       for(const o of opts){const px=o.x,py=o.y;adv(o);o.ex=.95*o.ex+.05*(o.x-px);o.ey=.95*o.ey+.05*(o.y-py);const L=o.trail[o.trail.length-1];if(!L||Math.hypot(o.x-L[0],o.y-L[1])>.012)o.trail.push([o.x,o.y]);if(o.trail.length>700)o.trail.shift();}},
     draw(ctx,w,h,t){
-      const fg=PAL.fg,acc=PAL.acc,acc2=PAL.acc2,slate=[34,44,82],cols=[fg,acc,mix(acc2,fg,.3)];
+      const fg=PAL.fg,acc=PAL.acc,acc2=PAL.acc2,slate=[34,44,82],cols=[fg,acc,mix(acc2,fg,.3)],names=PAL.day?[fg,PAL.accInk,PAL.acc2Ink]:cols;
       const V=[];for(let i=0;i<=G;i++){V.push([]);for(let j=0;j<=G;j++)V[i].push(P(cam,gx[i],hv[i][j]*HS,gx[j]));}
       const order=quads.map(q=>({q,z:(V[q.i][q.j].z+V[q.i+1][q.j].z+V[q.i+1][q.j+1].z+V[q.i][q.j+1].z)/4})).sort((a,b)=>b.z-a.z);
       ctx.lineWidth=.5;
@@ -449,7 +460,7 @@ function lossSim(){
       opts.forEach((o,i)=>{const q=qs[i],tw=ctx.measureText(o.name).width,cs=[[9,-8],[9,16],[-9-tw,-8],[-9-tw,16],[-tw/2,-14],[-tw/2,24]];
         const free=([dx,dy])=>{const x=q.x+dx,y=q.y+dy-10;return !placed.some(r=>x<r[0]+r[2]+4&&x+tw+4>r[0]&&y<r[1]+r[3]&&y+13>r[1])&&!qs.some((p,j)=>j!==i&&p.x>x-6&&p.x<x+tw+6&&p.y>y-6&&p.y<y+19);};
         let k=o.lc!=null&&free(cs[o.lc])?o.lc:cs.findIndex(free);if(k<0)k=o.lc??0;o.lc=k;if(o.lx==null){o.lx=cs[k][0];o.ly=cs[k][1];}
-        o.lx+=(cs[k][0]-o.lx)*glide;o.ly+=(cs[k][1]-o.ly)*glide;placed.push([q.x+cs[k][0],q.y+cs[k][1]-10,tw,13]);ctx.fillStyle=C(cols[i],fa);htext(ctx,o.name,q.x+o.lx,q.y+o.ly);});
+        o.lx+=(cs[k][0]-o.lx)*glide;o.ly+=(cs[k][1]-o.ly)*glide;placed.push([q.x+cs[k][0],q.y+cs[k][1]-10,tw,13]);ctx.fillStyle=C(names[i],fa);htext(ctx,o.name,q.x+o.lx,q.y+o.ly);});
       ctx.lineWidth=1;
       steps(ctx,['start','descend','converge'],age<.8?0:opts.every(o=>Math.hypot(o.ex,o.ey)<.002)?2:1,'loss above global minimum   '+opts.map(o=>`${o.name} ${Math.max(0,f(o.x,o.y)-fmin).toFixed(2)}`).join('   ·   '),w);
     }
@@ -671,8 +682,8 @@ function symRecSim(){
       for(let l=0;l<4;l++)for(let i=0;i<LAY[l];i++){const v=act[l][i],x=lx[l],yy=NY(l,i);ctx.fillStyle=C(BG,1);ctx.beginPath();ctx.arc(x,yy,nr,0,TAU);ctx.fill();
         ctx.fillStyle=C(v>0?acc:acc2,.15+.8*Math.min(1,Math.abs(v)));ctx.fill();ctx.strokeStyle=C(fg,l===0||l===3?.45:.3);ctx.stroke();}
       if(!small){ctx.font='600 10px Manrope, sans-serif';ctx.fillStyle=C(fg,.62);['phase','offset','gain'].forEach((s,i)=>htext(ctx,s,lx[3]+nr+5,NY(3,i)+3.5));}
-      ctx.font='700 11px Manrope, sans-serif';ctx.textAlign='center';ctx.fillStyle=C(acc,.95);htext(ctx,small?'network':'neural recovery',xm,y-bh-10);
-      ctx.fillStyle=locked?C(acc,1):C(fg,.5+.3*Math.sin(t*6));htext(ctx,locked?'locked':'locking…',xm,y+bh+17);ctx.textAlign='left';
+      ctx.font='700 11px Manrope, sans-serif';ctx.textAlign='center';ctx.fillStyle=C(PAL.accInk,.95);htext(ctx,small?'network':'neural recovery',xm,y-bh-10);
+      ctx.fillStyle=locked?C(PAL.accInk,1):C(fg,.5+.3*Math.sin(t*6));htext(ctx,locked?'locked':'locking…',xm,y+bh+17);ctx.textAlign='left';
       // phase error of the recovery over the last few seconds
       if(!nar&&eh.length>1){const cw=Math.min(180,2*bw),cx0=xm-cw/2,cy0=y+bh+38,ch=10;
         ctx.strokeStyle=C(fg,.15);ctx.beginPath();ctx.moveTo(cx0,cy0);ctx.lineTo(cx0+cw,cy0);ctx.stroke();
@@ -772,11 +783,11 @@ function nnRxSim(){
       const bg=feat?sm((tau-T_OUT)/.5)*endFade:0;
       for(let i=0;i<4;i++){const [x,y]=node(3,i),x0=x+r+5;ctx.fillStyle=C(fg,.07);ctx.fillRect(x0,y-2,bar,4);
         if(bg>0){const Lv=feat.L[i],b=feat.bits[i],c=b?acc:acc2,len=bar*Math.min(1,Math.abs(Lv)/14)*bg;ctx.fillStyle=C(c,.9);ctx.fillRect(x0,y-2,len,4);
-          ctx.font='700 11px Manrope, sans-serif';ctx.fillStyle=C(c,bg);htext(ctx,String(b),x0+bar+5,y+4);}}
+          ctx.font='700 11px Manrope, sans-serif';ctx.fillStyle=C(b?PAL.accInk:PAL.acc2Ink,bg);htext(ctx,String(b),x0+bar+5,y+4);}}
       // labels
       ctx.font=FONT;ctx.textAlign='center';const top=nodeY(1,0)-r,bot=nodeY(1,LAY[1]-1)+r;
       ctx.strokeStyle=C(acc,.6);ctx.beginPath();ctx.moveTo(lx[0]-12,top-8);ctx.lineTo(lx[0]-12,top-14);ctx.lineTo(lx[3]+12,top-14);ctx.lineTo(lx[3]+12,top-8);ctx.stroke();
-      ctx.fillStyle=C(acc,.95);htext(ctx,'neural receiver',(lx[0]+lx[3])/2,top-20);
+      ctx.fillStyle=C(PAL.accInk,.95);htext(ctx,'neural receiver',(lx[0]+lx[3])/2,top-20);
       if(!nar){ctx.fillStyle=C(fg,.55);htext(ctx,'I/Q + pilots',lx[0],bot+20);htext(ctx,'hidden',(lx[1]+lx[2])/2,bot+20);htext(ctx,'soft bits (LLR)',lx[3]+bar/2,bot+20);}
       ctx.textAlign='left';
       // the highlighted symbol: picked out on the received card, into the network, out to the decided card
@@ -792,7 +803,7 @@ function nnRxSim(){
       // decided bits, newest on the right
       {ctx.font='700 12px ui-monospace, Menlo, monospace';const gw=ctx.measureText('0000').width+10,x0=dc[0]-dc[2],yb=dc[1]+dc[2]+20,last=ticker[ticker.length-1],sl=last?1-sm((t-last.t)/.4):0;
         const maxG=Math.max(1,Math.floor((2*dc[2]+(nar?0:30))/gw));ctx.save();ctx.beginPath();ctx.rect(x0-2,yb-14,maxG*gw,20);ctx.clip();
-        const show=ticker.slice(-maxG);show.forEach((g,i)=>{const x=x0+(i+maxG-show.length)*gw+sl*gw;const isNew=i===show.length-1;ctx.fillStyle=isNew?C(acc,1):C(fg,.45);htext(ctx,g.b,x,yb);});
+        const show=ticker.slice(-maxG);show.forEach((g,i)=>{const x=x0+(i+maxG-show.length)*gw+sl*gw;const isNew=i===show.length-1;ctx.fillStyle=isNew?C(PAL.accInk,1):C(fg,.45);htext(ctx,g.b,x,yb);});
         ctx.restore();}
       const fmt=v=>(v>=0?'+':'−')+Math.min(99,Math.abs(v)).toFixed(Math.abs(v)<10?1:0);
       const l1=!feat?'':nar?['the channel rotates and blurs each symbol','I/Q + pilots go through the layers',`soft bits ${feat.L.map(fmt).join(' ')}`,`decided ${feat.bits.join('')}`][st]
@@ -869,17 +880,17 @@ function specSim(){
         if(!nar){const qn=P(cam,XW,0,-D/2),qo=P(cam,XW,0,D/2-.3);htext(ctx,'now',qn.x+8,qn.y-6);htext(ctx,`${(NT/RATE).toFixed(1)} s ago`,qo.x+8,qo.y);}}
       // labels on the newest spectrum
       ctx.font='700 11px Manrope, sans-serif';ctx.textAlign='center';const zl=Zr(0);
-      for(const u of users){if(!u.on)continue;const q=P(cam,X(u.ch*CW+CW/2-.5),u.lvl*HY+.09,zl);ctx.fillStyle=C(acc2,1);htext(ctx,u.name,q.x,q.y);}
-      {const q=P(cam,X(IOT),.42*HY+.09,zl);ctx.fillStyle=C(acc2,.85);htext(ctx,'IoT',q.x,q.y);}
+      for(const u of users){if(!u.on)continue;const q=P(cam,X(u.ch*CW+CW/2-.5),u.lvl*HY+.09,zl);ctx.fillStyle=C(PAL.acc2Ink,1);htext(ctx,u.name,q.x,q.y);}
+      {const q=P(cam,X(IOT),.42*HY+.09,zl);ctx.fillStyle=C(PAL.acc2Ink,.85);htext(ctx,'IoT',q.x,q.y);}
       if(jam&&js>0){const u=t-jam.t0;let xb=64,yl=.6;
         if(jam.kind==='tone'){xb=jam.bin;yl=1.6;}else if(jam.kind==='sweep'){xb=Math.max(8,Math.min(NF-8,(u/1.3%1)*(NF+10)-5));yl=1.05;}else if(jam.kind==='barrage'){xb=(jam.b0+jam.b1)/2;yl=.95;}else yl=.95;
-        const q=P(cam,X(xb),yl*HY+.1,zl),txt=js===2?'unknown signal ?':`${jam.kind} jammer · ${conf} %`;ctx.fillStyle=js===2?C(WH,.95):C(acc,1);htext(ctx,txt,q.x,q.y);}
+        const q=P(cam,X(xb),yl*HY+.1,zl),txt=js===2?'unknown signal ?':`${jam.kind} jammer · ${conf} %`;ctx.fillStyle=js===2?C(WH,.95):C(PAL.accInk,1);htext(ctx,txt,q.x,q.y);}
       ctx.textAlign='left';
       // a user moving out of a jammed channel
       for(const hop of hops){if(t-hop.t>=1.8)continue;const a=Math.min(1,(1.8-(t-hop.t))*2),xa=X(hop.from*CW+CW/2),xb=X(hop.to*CW+CW/2),pa=P(cam,xa,.15,zf-.02),pb=P(cam,xb,.15,zf-.02),mx=(pa.x+pb.x)/2,my=Math.max(pa.y,pb.y)+26;
         ctx.strokeStyle=C(acc2,a);ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(pa.x,pa.y+6);ctx.quadraticCurveTo(mx,my,pb.x,pb.y+6);ctx.stroke();ctx.lineWidth=1;
         const dx=pb.x-mx,dy=pb.y+6-my,dl=Math.hypot(dx,dy)||1,ux=dx/dl,uy=dy/dl;ctx.fillStyle=C(acc2,a);ctx.beginPath();ctx.moveTo(pb.x,pb.y+6);ctx.lineTo(pb.x-ux*7-uy*4,pb.y+6-uy*7+ux*4);ctx.lineTo(pb.x-ux*7+uy*4,pb.y+6-uy*7-ux*4);ctx.closePath();ctx.fill();
-        ctx.font='600 11px Manrope, sans-serif';ctx.textAlign='center';htext(ctx,`${hop.name} moves to a free channel`,mx,my+14);ctx.textAlign='left';}
+        ctx.font='600 11px Manrope, sans-serif';ctx.textAlign='center';ctx.fillStyle=C(PAL.acc2Ink,a);htext(ctx,`${hop.name} moves to a free channel`,mx,my+14);ctx.textAlign='left';}
       let nFree=0;for(let c=0;c<CH;c++)if(chState(c)===0)nFree++;
       const k=jam?jam.kind:'',band=!jam?'':k==='tone'?`${fGHz(jam.bin)} GHz`:k==='barrage'?`${fGHz(jam.b0)}–${fGHz(jam.b1)} GHz`:k==='sweep'?'sweeping 3.40–3.50 GHz':'3.413–3.488 GHz, every 0.5 s';
       const REACT={tone:'the tone sits on user B, so user B moves to a free channel',barrage:'users inside the jammed block move out of it',sweep:'a sweep crosses every channel, so links switch to robust coding instead of moving',pulsed:'transmissions are timed into the gaps between the pulses'};

@@ -3,6 +3,7 @@
 The scenes are 2D canvas and run at normal speed here. The tests wait for conditions; a fixed wait is used only where the point
 is that something runs, or stays still, for that long.
 """
+import math
 import re
 
 import pytest
@@ -32,7 +33,7 @@ LUM = """() => { const c = document.getElementById('sN'), n = 21,
 # whether the coastlines are in (they are read back from a flat map, 1440 px wide, and drawn in the same go)
 RECORD = """(() => { const P = CanvasRenderingContext2D.prototype, raf = window.requestAnimationFrame;
   window.__draws = {}; window.__text = {}; window.__dash = []; window.__frames = 0; window.__coast = false;
-  const wrap = (k, f) => { const g = P[k]; P[k] = function (...a) { f.call(this, this.canvas.id, ...a); return g.apply(this, a); }; };
+  const wrap = window.__on = (k, f) => { const g = P[k]; P[k] = function (...a) { f.call(this, this.canvas.id, ...a); return g.apply(this, a); }; };
   wrap('clearRect', (id) => { __draws[id] = (__draws[id] || 0) + 1; __text[id] = []; });
   wrap('fillText', function (id, s) { const a = /^rgba.*, ([\\d.e-]+)\\)$/.exec(this.fillStyle); if (!a || a[1] > .1) (__text[id] = __text[id] || []).push(s); });
   wrap('setLineDash', (id, d) => { if (d.length) __dash.push([id, ...d]); });
@@ -40,6 +41,20 @@ RECORD = """(() => { const P = CanvasRenderingContext2D.prototype, raf = window.
   window.requestAnimationFrame = (f) => { __frames++; return raf(f); }; })();"""
 # the same random numbers every time
 SEEDED = "(() => { let n = 1; Math.random = () => (n = n * 16807 % 2147483647) / 2147483647; })();"
+# a clock moved by hand: __step(n) runs n frames of 1/60 s, so a long run takes little time and goes the same way every time.
+# Playwright waits by animation frame unless it is told how often to look (polling).
+STEPPED = SEEDED + """(() => { let now = 0, q = []; performance.now = () => now; window.requestAnimationFrame = (f) => q.push(f);
+  window.__step = (n) => { while (n--) { now += 1000 / 60; const c = q; q = []; for (const f of c) f(now); } }; })();"""
+# after RECORD: every text ever drawn, by colour (without its opacity)
+COLOURED = """(() => { window.__said = {}; __on('fillText', function (id, s) { const m = this.fillStyle.match(/^rgba\\((\\d+), (\\d+), (\\d+)/),
+    c = m ? '#' + m.slice(1).map((v) => (+v).toString(16).padStart(2, '0')).join('') : this.fillStyle; (__said[c] = __said[c] || {})[s] = 1; }); })();"""
+# after RECORD: the points that the globe scene's last draw uses, with the text and its opacity for a text. Only what is drawn on the
+# finished globe (big circles are the globe itself, the land comes before the last of them), and without the small dots (radius 1.8)
+# that mark all the cities in view, route or not.
+PLACED = """(() => { window.__at = []; const put = (id, ...a) => { if (id === 'sN') __at.push(a); };
+  __on('clearRect', (id) => { if (id === 'sN') __at = []; }); __on('moveTo', put); __on('lineTo', put);
+  __on('arc', (id, x, y, r) => { if (id === 'sN' && r > 50) __at = []; else if (r !== 1.8) put(id, x, y); });
+  __on('fillText', function (id, s, x, y) { const m = /^rgba.*, ([\\d.e-]+)\\)$/.exec(this.fillStyle); put(id, x, y, s, m ? +m[1] : 1); }); })();"""
 
 
 def show(page, scene):
@@ -67,6 +82,83 @@ def drag(page, scene, dx, dy):
     page.mouse.down()
     page.mouse.move(x + dx, y + dy, steps=4)
     page.mouse.up()
+
+
+def spot(lat, lon):
+    """A place on Earth as a point on the globe, in the scene's own axes."""
+    la, lo = math.radians(lat), math.radians(lon)
+    return math.cos(la) * math.sin(lo), math.sin(la), -math.cos(la) * math.cos(lo)
+
+
+CITIES = {n: spot(*at) for n, at in {
+    "Istanbul": (41, 29), "London": (51.5, -.1), "New York": (40.7, -74), "São Paulo": (-23.5, -46.6), "Nairobi": (-1.3, 36.8),
+    "Singapore": (1.35, 103.8), "Tokyo": (35.7, 139.7), "Sydney": (-33.9, 151.2), "Los Angeles": (34, -118.2),
+    "Cape Town": (-33.9, 18.4)}.items()}
+
+
+class Globe:
+    """The globe scene, turned and run by hand, with the test's own copy of its camera (cam, resize() and turn() in globeSim, and P())."""
+    F, TILT = 7, .42
+
+    def __init__(self, page, t=0):
+        self.page, self.t, self.turned = page, t, 0
+        page.wait_for_function("window.__coast", polling=50)
+        page.locator("#sN").scroll_into_view_if_needed()
+        self.w, self.h = page.evaluate("(() => { const r = document.getElementById('sN').getBoundingClientRect(); return [r.width, r.height]; })()")
+        self.at = page.evaluate("__at")
+
+    def run(self, frames, turn=0):
+        """Drag the globe round by an angle, run some frames, and keep what the last one drew."""
+        # the mouse leaves at once: its position turns the globe a little too
+        self.at = self.page.evaluate("""([dx, n]) => { const c = document.getElementById('sN'), send = (type, x) => c.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, clientX: x })); send('pointermove', 0); send('pointerdown', 0); send('pointermove', dx);
+          send('pointerup', dx); c.parentElement.dispatchEvent(new PointerEvent('pointerleave')); __step(n); return __at; }""", [turn / .008, frames])
+        self.t += frames / 60
+        self.turned += turn
+
+    def where(self, v):
+        """Where a place is on the canvas, and whether it can be seen: from F radii away, the horizon is at depth -1/F."""
+        yaw, (x, y, z) = -.35 + self.t * .05 + self.turned, v
+        X, Z0, cp, sp = x * math.cos(yaw) + z * math.sin(yaw), -x * math.sin(yaw) + z * math.cos(yaw), math.cos(self.TILT), math.sin(self.TILT)
+        Y, Z, r = y * cp + Z0 * sp, -y * sp + Z0 * cp, min(self.h * .36, self.w * .25)
+        k = self.F / (self.F + Z) * r
+        return self.w * .6 + X * k, self.h * .47 - Y * k, Z < -1 / self.F
+
+    def place_at(self, px, py):
+        """The place in view at a point of the canvas."""
+        r = min(self.h * .36, self.w * .25)
+        u, v, yaw = (px - self.w * .6) / r, (self.h * .47 - py) / r, -.35 + self.t * .05 + self.turned
+        q, F = (u * u + v * v) / self.F ** 2, self.F
+        Z = (-q * F - math.sqrt(q * q * F * F - (q + 1) * (q * F * F - 1))) / (q + 1)
+        X, Y, cp, sp = u * (F + Z) / F, v * (F + Z) / F, math.cos(self.TILT), math.sin(self.TILT)
+        y, z = Y * cp - Z * sp, Y * sp + Z * cp
+        return X * math.cos(yaw) - z * math.sin(yaw), y, X * math.sin(yaw) + z * math.cos(yaw)
+
+    def drawn(self, v):
+        """What the last draw put at a place: 'mark' (its dot and rings, or the end of a line), 'cone' (its foot), 'label'."""
+        x, y, _ = self.where(v)
+
+        def has(dx, dy, text=False):
+            return any(abs(p[0] - x - dx) < .001 and abs(p[1] - y - dy) < .001 and (len(p) > 2) == text for p in self.at)
+        return {k for k, there in {"mark": has(0, 0), "cone": has(-8, 3) and has(8, 3),
+                                   "label": has(8, -8, True) or has(10, -10, True)}.items() if there}
+
+    def texts(self):
+        """The texts of the last draw, with their opacity."""
+        return {p[2]: p[3] for p in self.at if len(p) > 2}
+
+    def route(self):
+        """The two cities that the caption tells about, or None."""
+        said = next((s for s in self.texts() if " → " in s), None)
+        return said and tuple(said.split("   ·   ")[0].split(" → "))
+
+    def check_route(self):
+        """No city behind the globe is drawn as an end of a route, and the caption tells about two cities in view."""
+        for name, v in CITIES.items():
+            if not self.where(v)[2]:
+                assert self.drawn(v) == set(), f"{name} is behind the globe at {self.t:.2f} s, turned by {self.turned:.2f}"
+        for name in self.route() or ():
+            assert self.where(CITIES[name])[2], f"the caption tells about {name}, which is behind the globe"
 
 
 @pytest.mark.parametrize("scheme", ["dark", "light"])
@@ -124,6 +216,92 @@ def test_theme_live(base_url_empty, open_page):
     assert page.evaluate("document.documentElement.dataset.theme") == "light"
     page.wait_for_function(f"() => ({LUM})() > .6", timeout=5000)
     assert page.evaluate("window.__same") is True
+    assert page.errors == []
+
+
+def test_text_colours(base_url_empty, open_page):
+    # amber and rose text: the darker ink shades by day, the plain colours at night. Two pages with the same random numbers say the same.
+    said = {}
+    for scheme in ("dark", "light"):
+        page = open_page(base_url_empty + "/research/", height=TALL, color_scheme=scheme, init_script=RECORD + COLOURED + STEPPED)
+        page.wait_for_function("window.__coast", polling=50)
+        for i in (1, 2):   # the PHY scenes with coloured words; 9 s in all, for the globe's second job and the first jammer
+            page.click(f"#phyTabs button >> nth={i}")
+            page.wait_for_function("(s) => document.getElementById('phyDesc').textContent.startsWith(s)", arg=PHY[i][0], timeout=5000, polling=50)
+            page.evaluate("__step(280)")
+        said[scheme] = {c: set(words) for c, words in page.evaluate("__said").items()}
+        assert page.errors == []
+    dark, light = said["dark"], said["light"]
+    amber, rose = dark["#ffb547"], dark["#ff6092"]
+    assert amber >= {"momentum", "1  start", "2  descend", "communicate", "localize", "neural recovery", "locked", "neural receiver", "4  react"}
+    assert any(s.startswith("tone jammer") for s in amber) and any(re.fullmatch("[01]{4}", s) for s in amber)
+    assert rose >= {"user A", "user B", "IoT", "user B moves to a free channel"}
+    assert dark["#f988a8"] == {"Adam"}
+    assert light["#a3600c"] == amber and light["#c2185b"] == rose | {"Adam"}
+    assert not {"#e08a00", "#d81b60"} & light.keys() and not {"#a3600c", "#c2185b"} & dark.keys()
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_route_ends_at_the_horizon(base_url_empty, open_page, scheme):
+    page = open_page(base_url_empty + "/research/", color_scheme=scheme, init_script=RECORD + PLACED + STEPPED)
+    globe = Globe(page)
+    globe.run(60)
+    for name in globe.route():
+        assert globe.drawn(CITIES[name]) == {"mark", "cone", "label"}
+    shown = set()
+    for _ in range(130):   # a little over one turn
+        globe.run(1, turn=.05)
+        globe.check_route()
+        shown.add(globe.route())
+    assert len(shown - {None}) > 1
+    # it goes on with something in view
+    globe.run(60)
+    texts = globe.texts()
+    assert globe.route() or texts.get("user terminal", 0) > .9, texts
+    globe.check_route()
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("job", ["route", "terminal"])
+def test_fades_towards_the_horizon(base_url_empty, open_page, job):
+    page = open_page(base_url_empty + "/research/", init_script=RECORD + PLACED + STEPPED)
+    globe = Globe(page)
+    globe.run(60 if job == "route" else 450)
+    names = globe.route()[:1] if job == "route" else ("user terminal", "terminal located")
+    seen, start = [], globe.t
+    while label := next((globe.texts()[n] for n in names if n in globe.texts()), None):
+        seen.append(label)
+        globe.run(1, turn=.01)
+        assert globe.t < start + 5, "ended by its time, not by the horizon"
+    assert seen[0] == .95 and seen[-1] < .2, seen
+    assert max(a - b for a, b in zip(seen, seen[1:])) < .4, seen
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("scheme,start", [("dark", 0), ("light", 1.56)])   # from 1.56 it meets views without two cities for a route
+def test_terminal_ends_at_the_horizon(base_url_empty, open_page, scheme, start):
+    page = open_page(base_url_empty + "/research/", color_scheme=scheme, init_script=RECORD + PLACED + STEPPED)
+    globe = Globe(page)
+    globe.run(1, turn=start)
+    while "user terminal" not in globe.texts():
+        globe.run(30)
+        assert globe.t < 10
+    globe.run(60)
+    x, y = next(p[:2] for p in globe.at if p[2:3] == ["user terminal"])
+    terminal = globe.place_at(x - 10, y + 10)
+    assert globe.drawn(terminal) == {"mark", "label"}
+    behind = 0
+    for _ in range(70):
+        globe.run(1, turn=.05)
+        globe.check_route()
+        if not globe.where(terminal)[2]:
+            behind += 1
+            assert globe.drawn(terminal) == set(), f"{globe.t:.2f} s, turned by {globe.turned:.2f}"
+        texts = globe.texts()
+        located = any("terminal transmits" in s for s in texts)   # the step row, for this terminal or a later one
+        assert located == ("user terminal" in texts or "terminal located" in texts)
+        assert located or globe.route(), f"nothing is shown at {globe.t:.2f} s, turned by {globe.turned:.2f}"
+    assert behind > 10
     assert page.errors == []
 
 
@@ -222,14 +400,16 @@ def test_reduced_motion_drag(base_url_empty, open_page, scene, other):
 
 def test_reduced_motion_route_follows_the_globe(base_url_empty, open_page):
     # a still globe shows a route between two cities in view, wherever it is turned, and its caption tells about that route
-    page = open_still(open_page, base_url_empty, height=1400, more_script=SEEDED)
-    seen = set()
+    page = open_still(open_page, base_url_empty, height=1400, more_script=PLACED + SEEDED)
+    globe, seen = Globe(page, t=121 / 60), set()   # the first frame at 2 s or later
     for _ in range(9):
-        texts = page.evaluate("__text.sN")
-        a, b = next(s for s in texts if " → " in s).split("   ·   ")[0].split(" → ")
-        assert a in texts and b in texts, texts   # their names on the globe
-        seen.add((a, b))
+        texts, route = globe.texts(), globe.route()
+        assert [texts[name] for name in route] == [.95, .95]   # their names on the globe, not faded
+        assert globe.drawn(CITIES[route[0]]) == {"mark", "cone", "label"}
+        globe.check_route()
+        seen.add(route)
         drag(page, "sN", 87, 0)   # 9 x 87 px is one turn
+        globe.turned, globe.at = globe.turned + 87 * .008, page.evaluate("__at")
     assert len(seen) > 5
     assert page.errors == []
 

@@ -972,6 +972,6 @@ const CAPS={
   window.__dive=(T0,x,y,T1,T2,draw)=>{build();sim.resize(w,h,lay);const run=T=>{while(t<T-1e-9){t+=1/60;sim.step(1/60,t);if(draw)frame();}};
     run(T0);frame();const ok=sim.click(x,y);run(T1);let ok2=null;if(T2!==undefined){ok2=sim.back();run(T2);}frame();return {cv:glc,ok,ok2,dbg:sim.dbg&&sim.dbg()};};
   if(still)return;
-  new IntersectionObserver(es=>{visible=es[0].isIntersecting}).observe(canvas);
+  new IntersectionObserver(es=>{visible=es[es.length-1].isIntersecting}).observe(canvas);
   (function loop(now){const dt=Math.max(0,Math.min(.05,(now-last)/1000));last=now;if(visible){t+=dt;sim.step(dt,t);frame();}requestAnimationFrame(loop);})(last);
 })();
