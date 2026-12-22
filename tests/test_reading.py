@@ -1,6 +1,8 @@
 import shutil
 
-from tests.conftest import FIXTURE_SITE, _clean_copy, build, soup
+import yaml
+
+from tests.conftest import FIXTURE_SITE, REPO, _clean_copy, build, soup
 
 EMPTY_TEXT = "No books yet. The first one is on its way."
 TITLES = [
@@ -81,3 +83,73 @@ def test_no_month_order_and_escaping(tmp_path):
     assert cover["data-title"] == 'Q & A: "Quotes" <b>şğüİ</b>'
     assert cover["data-author"] == "O'Brien & Co"
     assert "<b>şğüİ</b>" not in (site / "reading" / "index.html").read_text(encoding="utf-8")
+
+
+def _build_books(tmp_path, yaml_text):
+    src = _clean_copy(tmp_path / "src")
+    (src / "_data" / "books.yml").write_text(yaml_text, encoding="utf-8")
+    return soup(build(src, tmp_path / "site"), "/reading/")
+
+
+def _grid(s):
+    return [(b.select_one(".bt").get_text(), b.select_one(".bm").get_text() if b.select_one(".bm") else None)
+            for b in s.select(".grid .book")]
+
+
+def test_month_spellings(tmp_path):
+    s = _build_books(tmp_path, "\n".join(
+        f'- {{year: 2026, title: "T{i}", author: "A", status: read, month: {m}}}'
+        for i, m in enumerate(["December", "dec", "DEC", " Nov ", "october", "Smarch", "Decide"])) + "\n")
+    assert _grid(s) == [("T0", "Dec"), ("T1", "Dec"), ("T2", "Dec"), ("T6", "Dec"), ("T3", "Nov"),
+                        ("T4", "Oct"), ("T5", None)]
+
+
+def test_status_spellings(tmp_path):
+    s = _build_books(tmp_path, "\n".join(
+        f'- {{year: 2026, title: "{t}", author: "A", status: {st}}}'
+        for t, st in [("R1", "Reading"), ("R2", "currently reading"), ("R3", " reading "),
+                      ("D1", "READ"), ("D2", " read "), ("X1", "to-read"), ("X2", "finished"), ("X3", "readd")])
+        + '\n- {year: 2026, title: "X4", author: "A"}\n')
+    assert [squash(h) for h in s.select(".nowcard h3")] == ["R1", "R2", "R3"]
+    assert sorted(t for t, _ in _grid(s)) == ["D1", "D2"]
+    assert squash(s.select_one(".cnt")) == "3 reading · 2 read"
+    assert "X1" not in s.get_text() and "X4" not in s.get_text()
+    assert len(s.select(".spines i")) == 5
+
+
+def test_year_normalisation(tmp_path):
+    s = _build_books(tmp_path, "\n".join([
+        '- {year: 2026, title: "Int", author: "A", status: read}',
+        '- {year: "2026", title: "Str", author: "A", status: read}',
+        '- {title: "NoYear", author: "A", status: read}',
+        '- {year: "", title: "Blank", author: "A", status: read}',
+        '- {year: "soon", title: "Word", author: "A", status: read}',
+        '- {year: 2024, title: "Old", author: "A", status: read}',
+    ]) + "\n")
+    assert [y["id"] for y in s.select("details.year")] == ["y2026", "y2024"]
+    assert [squash(c) for c in s.select(".cnt")] == ["2 read", "1 read"]
+    assert "since 2024" in squash(s.select_one("header.rhead"))
+    assert "since ." not in s.get_text()
+    for hidden in ("NoYear", "Blank", "Word"):
+        assert hidden not in s.get_text()
+
+
+def test_all_unlistable_shows_empty_state(tmp_path):
+    s = _build_books(tmp_path, '- {title: "A", author: "B", status: read}\n'
+                               '- {year: 2026, title: "C", author: "D", status: wishlist}\n')
+    assert EMPTY_TEXT in squash(s.select_one(".empty"))
+    assert "since" not in s.get_text()
+    assert not s.select("details.year")
+
+
+def test_real_books_file_is_empty_with_a_working_example():
+    text = (REPO / "_data" / "books.yml").read_text(encoding="utf-8")
+    assert yaml.safe_load(text) == []
+    # keep only the commented example entry (after the "Example" line)
+    block = text.split("# Example", 1)[1].splitlines()[1:]
+    entry = "\n".join(l[2:] if l.startswith("# ") else l for l in block if l.startswith("# ") and l[2:].strip())
+    books = yaml.safe_load(entry)
+    assert isinstance(books, list) and len(books) == 1
+    b = books[0]
+    assert str(b["year"]).isdigit() and b["status"] in ("read", "reading") and b["title"] and b["author"]
+    assert b["month"] in ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")

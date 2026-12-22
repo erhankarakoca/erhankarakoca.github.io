@@ -1,1 +1,24 @@
+# Books for the "What I'm Reading" page.
+#
+# Replace the [] at the bottom with your first book, one block per book:
+#
+#   year:    the year you read it, for example 2026 (required)
+#   title:   the book's title (required)
+#   author:  the author's name (required)
+#   status:  reading  (you are reading it now)  or  read  (you finished it)
+#   month:   Jan, Feb, Mar, Apr, May, Jun, Jul, Aug, Sep, Oct, Nov or Dec
+#            (when you finished it, or started it while reading; optional)
+#   note:    one short line of your own (optional)
+#
+# A book with no year, or with any other status, is not shown on the page.
+#
+# Example (remove the # signs at the start of each line, and delete the [] below):
+#
+# - year: 1999
+#   title: "An Example Title"
+#   author: "Example Author"
+#   status: read
+#   month: Jun
+#   note: "A short note, if you want one."
+
 []

@@ -8,49 +8,77 @@ css: [reading.css]
 js:
   - src: covers.js
 ---
-{%- assign groups = site.data.books | group_by: "year" | sort: "name" | reverse -%}
+{%- comment -%}
+  Normalise what was typed in books.yml. A book is listed only with a usable year and a status
+  that contains "reading" or is exactly "read" (any case, spaces ignored). Months: first three letters, any case.
+{%- endcomment -%}
 {%- assign months = "Dec,Nov,Oct,Sep,Aug,Jul,Jun,May,Apr,Mar,Feb,Jan" | split: "," -%}
+{%- assign listed = "" | split: "," -%}
+{%- assign all_years = "" | split: "," -%}
+{%- for b in site.data.books -%}
+  {%- assign st = b.status | append: "" | strip | downcase -%}
+  {%- assign yr = b.year | append: "" | strip | plus: 0 -%}
+  {%- if yr > 0 -%}
+    {%- if st == "read" or st contains "reading" -%}
+      {%- assign listed = listed | push: b -%}
+      {%- assign all_years = all_years | push: yr -%}
+    {%- endif -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- assign years = all_years | uniq | sort | reverse -%}
 <header class="rhead">
   <div class="kicker">Reading</div>
   <h1>What I’m reading</h1>
-  <p>Books I’m reading and books I’ve read, year by year{% if groups.size > 0 %} since <span id="since">{{ groups.last.name }}</span>{% endif %}.</p>
+  <p>Books I’m reading and books I’ve read, year by year{% if years.size > 0 %} since <span id="since">{{ years.last }}</span>{% endif %}.</p>
 </header>
 
 <section class="list" aria-label="Books by year">
-{%- if groups.size == 0 %}
+{%- if listed.size == 0 %}
   <div class="empty"><b>No books yet.</b> <span>The first one is on its way.</span></div>
 {%- else %}
   <div id="years">
-{%- for g in groups %}
-{%- assign reading = g.items | where_exp: "b", "b.status == 'reading'" -%}
-{%- assign done = g.items | where_exp: "b", "b.status != 'reading'" -%}
+{%- for y in years %}
+{%- assign reading = "" | split: "," -%}
+{%- assign done = "" | split: "," -%}
+{%- for b in listed -%}
+  {%- assign yr = b.year | append: "" | strip | plus: 0 -%}
+  {%- if yr == y -%}
+    {%- assign st = b.status | append: "" | strip | downcase -%}
+    {%- if st contains "reading" -%}{%- assign reading = reading | push: b -%}{%- else -%}{%- assign done = done | push: b -%}{%- endif -%}
+  {%- endif -%}
+{%- endfor -%}
 {%- assign ordered = "" | split: "," -%}
 {%- for m in months -%}
-  {%- assign in_month = done | where: "month", m -%}
-  {%- assign ordered = ordered | concat: in_month -%}
+  {%- for b in done -%}
+    {%- assign mk = b.month | append: "" | strip | slice: 0, 3 | capitalize -%}
+    {%- if mk == m -%}{%- assign ordered = ordered | push: b -%}{%- endif -%}
+  {%- endfor -%}
 {%- endfor -%}
 {%- for b in done -%}
-  {%- unless months contains b.month -%}{%- assign ordered = ordered | push: b -%}{%- endunless -%}
+  {%- assign mk = b.month | append: "" | strip | slice: 0, 3 | capitalize -%}
+  {%- unless months contains mk -%}{%- assign ordered = ordered | push: b -%}{%- endunless -%}
 {%- endfor -%}
 {%- assign shelf = reading | concat: ordered %}
-    <details class="year" id="y{{ g.name }}"{% if forloop.first %} open{% endif %}>
-      <summary><span class="y">{{ g.name }}</span><span class="cnt">{% if reading.size > 0 %}{{ reading.size }} reading{% endif %}{% if reading.size > 0 and done.size > 0 %} · {% endif %}{% if done.size > 0 %}{{ done.size }} read{% endif %}</span><span class="spines" aria-hidden="true">
-        {%- for b in shelf %}<i data-year="{{ b.year | escape }}" data-title="{{ b.title | escape }}" data-author="{{ b.author | escape }}" title="{{ b.title | escape }} · {{ b.author | escape }}"></i>{% endfor -%}
+    <details class="year" id="y{{ y }}"{% if forloop.first %} open{% endif %}>
+      <summary><span class="y">{{ y }}</span><span class="cnt">{% if reading.size > 0 %}{{ reading.size }} reading{% endif %}{% if reading.size > 0 and done.size > 0 %} · {% endif %}{% if done.size > 0 %}{{ done.size }} read{% endif %}</span><span class="spines" aria-hidden="true">
+        {%- for b in shelf %}<i data-year="{{ y }}" data-title="{{ b.title | escape }}" data-author="{{ b.author | escape }}" title="{{ b.title | escape }} · {{ b.author | escape }}"></i>{% endfor -%}
       </span><span class="chev" aria-hidden="true"></span></summary>
       <div class="yb">
 {%- if reading.size > 0 %}
         <div class="now">
 {%- for b in reading %}
-          <div class="nowcard"><div class="cover" data-year="{{ b.year | escape }}" data-title="{{ b.title | escape }}" data-author="{{ b.author | escape }}" aria-hidden="true"><div class="ct">{{ b.title | escape }}</div><div class="ca">{{ b.author | escape }}</div></div>
-            <div><div class="k">Reading now</div><h3>{{ b.title | escape }}</h3><div class="au">{{ b.author | escape }}</div>{% if b.note %}<div class="note">{{ b.note | escape }}</div>{% endif %}{% if b.month %}<div class="when">Started in {{ b.month | escape }}</div>{% endif %}</div></div>
+{%- assign mk = b.month | append: "" | strip | slice: 0, 3 | capitalize %}
+          <div class="nowcard"><div class="cover" data-year="{{ y }}" data-title="{{ b.title | escape }}" data-author="{{ b.author | escape }}" aria-hidden="true"><div class="ct">{{ b.title | escape }}</div><div class="ca">{{ b.author | escape }}</div></div>
+            <div><div class="k">Reading now</div><h3>{{ b.title | escape }}</h3><div class="au">{{ b.author | escape }}</div>{% if b.note %}<div class="note">{{ b.note | escape }}</div>{% endif %}{% if months contains mk %}<div class="when">Started in {{ mk }}</div>{% endif %}</div></div>
 {%- endfor %}
         </div>
 {%- endif %}
 {%- if done.size > 0 %}
-        <div class="lbl">Read in {{ g.name }}</div>
+        <div class="lbl">Read in {{ y }}</div>
         <div class="grid">
 {%- for b in ordered %}
-          <div class="book"><div class="cover" data-year="{{ b.year | escape }}" data-title="{{ b.title | escape }}" data-author="{{ b.author | escape }}" aria-hidden="true"><div class="ct">{{ b.title | escape }}</div><div class="ca">{{ b.author | escape }}</div></div><div class="bt">{{ b.title | escape }}</div><div class="ba">{{ b.author | escape }}</div>{% if b.month %}<div class="bm">{{ b.month | escape }}</div>{% endif %}{% if b.note %}<div class="bn">{{ b.note | escape }}</div>{% endif %}</div>
+{%- assign mk = b.month | append: "" | strip | slice: 0, 3 | capitalize %}
+          <div class="book"><div class="cover" data-year="{{ y }}" data-title="{{ b.title | escape }}" data-author="{{ b.author | escape }}" aria-hidden="true"><div class="ct">{{ b.title | escape }}</div><div class="ca">{{ b.author | escape }}</div></div><div class="bt">{{ b.title | escape }}</div><div class="ba">{{ b.author | escape }}</div>{% if months contains mk %}<div class="bm">{{ mk }}</div>{% endif %}{% if b.note %}<div class="bn">{{ b.note | escape }}</div>{% endif %}</div>
 {%- endfor %}
         </div>
 {%- endif %}
