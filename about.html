@@ -4,11 +4,40 @@ permalink: /about/
 nav: about
 title: "About"
 description: "I work on machine learning for wireless: learning-based methods for the signal processing behind wireless links, from satellites to sensing and spectrum."
+css: [about.css]
+js:
+  - src: about.js
 ---
 <header class="about">
-  <div class="kicker">About</div>
-  <h1>Hi, I'm Erhan.</h1>
-  <p class="lead">I work on machine learning for wireless: learning-based methods for the signal processing behind wireless links, from satellites to sensing and spectrum.</p>
-  <p><span class="ph">Where you are now, in one sentence: your degree, school and group, or your role.</span></p>
-  <p><span class="ph">One line about you outside research, for example photography or books.</span></p>
+  <div class="intro">
+    <div class="kicker">About</div>
+    <h1>Hi, I'm Erhan.</h1>
+    <p class="lead">I work on machine learning for wireless: learning-based methods for the signal processing behind wireless links, from satellites to sensing and spectrum.</p>
+    <p><span class="ph">Where you are now, in one sentence: your degree, school and group, or your role.</span></p>
+    <p><span class="ph">One line about you outside research, for example photography or books.</span></p>
+    <div class="contact" aria-label="Contact">
+      <a href="#"><b>Email</b><span class="ph">which address?</span></a>
+      <a href="#"><b>GitHub</b><span class="ph">username</span></a>
+      <a href="#"><b>Scholar</b><span class="ph">profile link</span></a>
+      <a href="#"><b>LinkedIn</b><span class="ph">profile link</span></a>
+      <a href="#"><b>ORCID</b><span class="ph">0000-0000-0000-0000</span></a>
+    </div>
+  </div>
+  <div class="side">
+    <div class="photo" role="img" aria-label="Photo placeholder"><span>EK</span></div>
+    <div class="where"><b>Istanbul, Türkiye</b><span id="clock"></span></div>
+  </div>
 </header>
+
+<section class="area" id="education">
+  <div class="kicker">Education</div>
+  <h2 class="sec">Where I studied</h2>
+  <div class="edu">
+    <div class="row"><div class="yr"><span class="ph">20XX – now</span></div>
+      <div><div class="deg"><span class="ph">Degree, field</span></div><div class="sch"><span class="ph">University, city</span></div>
+        <div class="th">Thesis: <span class="ph">working title</span> · Advisor: <span class="ph">name</span></div></div></div>
+    <div class="row"><div class="yr"><span class="ph">20XX – 20XX</span></div>
+      <div><div class="deg"><span class="ph">Degree, field</span></div><div class="sch"><span class="ph">University, city</span></div>
+        <div class="th"><span class="ph">Thesis or a line about it (optional)</span></div></div></div>
+  </div>
+</section>
