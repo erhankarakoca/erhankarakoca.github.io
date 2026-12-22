@@ -130,6 +130,27 @@ def _write_albums(path: Path, header: str, albums: list[dict]) -> None:
         tmp.unlink(missing_ok=True)
 
 
+def _same(a: Path, b: Path) -> bool:
+    try:
+        return os.path.samefile(a, b)
+    except OSError:  # one of them doesn't exist
+        return False
+
+
+def _refuse_originals_in_output(src_dir: Path, site_root: Path, album_id: str) -> None:
+    """Raise if SRC_DIR is the assets folder or inside it, or is the album's output or thumb folder.
+
+    Compared by identity (os.path.samefile), so letter case, symlinks and firmlinks such as
+    /System/Volumes/Data can't get past it. The web copies would overwrite the originals.
+    """
+    assets = site_root / "assets"
+    out_dir = assets / "photos" / album_id
+    candidates = {src_dir, *src_dir.parents, src_dir.resolve(), *src_dir.resolve().parents}
+    if any(_same(c, assets) for c in candidates) or any(_same(src_dir, d) for d in (out_dir, out_dir / "thumb")):
+        raise ValueError(f"{src_dir} is inside the site's assets/ folder, where the web copies are written: "
+                         "they would replace the originals. Keep the original photos in a folder outside assets/")
+
+
 def prepare_album(src_dir: Path, site_root: Path, album_id: str, title: str | None,
                   place: str | None, date: str | None) -> list[dict]:
     """Process the photos in SRC_DIR into assets/photos/<album_id>/ and list them in _data/albums.yml.
@@ -142,10 +163,7 @@ def prepare_album(src_dir: Path, site_root: Path, album_id: str, title: str | No
         raise ValueError(f"album id {album_id!r} must be lowercase letters, digits and hyphens, starting with a letter or digit")
     if not src_dir.is_dir():
         raise ValueError(f"{src_dir} is not a folder")
-    assets = (site_root / "assets").resolve()
-    if src_dir.resolve().is_relative_to(assets):
-        raise ValueError(f"{src_dir} is inside {assets}: the originals would be replaced by the web copies. "
-                         "Keep the original photos in a folder outside the site's assets/ folder")
+    _refuse_originals_in_output(src_dir, site_root, album_id)
     yml = site_root / "_data" / "albums.yml"
     header, albums = _load_albums(yml)
     entry = next((a for a in albums if a.get("id") == album_id), None)

@@ -111,3 +111,47 @@ def raw_profile_chunk(name: str, payload: bytes) -> bytes:
     lines = "\n".join(hexed[i:i + 72] for i in range(0, len(hexed), 72))
     text = f"\n{name}\n{len(payload):8d}\n{lines}\n"
     return png_chunk(b"tEXt", f"Raw profile type {name}".encode() + b"\x00" + text.encode())
+
+
+def tiff_block(dirs, links=None, blobs=(), big_endian=False, prefix=b"") -> bytes:
+    """A hand-built TIFF/EXIF block. DIRS is a list of directories, each a list of (tag, type, count, value).
+
+    A value is an int (stored in the entry), ("dir", i) for the offset of directory i, ("blob", i) or
+    ("bloblen", i) for the offset or length of BLOBS[i]. LINKS[i] is the index of the directory that
+    directory i chains to (default: none). The first directory is IFD0.
+    """
+    end = ">" if big_endian else "<"
+    links = links or {}
+    offsets, pos = [], 8
+    for entries in dirs:
+        offsets.append(pos)
+        pos += 2 + 12 * len(entries) + 4
+    blob_at = []
+    for blob in blobs:
+        blob_at.append(pos)
+        pos += len(blob)
+
+    def resolve(value):
+        if isinstance(value, tuple):
+            kind, i = value
+            return {"dir": offsets, "blob": blob_at}.get(kind, [len(b) for b in blobs])[i]
+        return value
+
+    out = (b"MM\x00*" if big_endian else b"II*\x00") + struct.pack(end + "I", offsets[0])
+    for i, entries in enumerate(dirs):
+        out += struct.pack(end + "H", len(entries))
+        for tag, kind, count, value in entries:
+            out += struct.pack(end + "HHI", tag, kind, count) + struct.pack(end + "I", resolve(value))
+        out += struct.pack(end + "I", offsets[links[i]] if i in links else 0)
+    return prefix + out + b"".join(blobs)
+
+
+def jpeg_with_app1(path: Path, *segments: bytes, size=(64, 48)) -> Path:
+    """A clean JPEG with extra APP/COM segments (each given as marker byte + body) after the JFIF segment."""
+    buf = io.BytesIO()
+    Image.new("RGB", size, (7, 7, 7)).save(buf, "JPEG")
+    data = buf.getvalue()
+    at = 2 + 2 + struct.unpack(">H", data[4:6])[0]  # after SOI and the JFIF segment
+    extra = b"".join(b"\xff" + seg[:1] + struct.pack(">H", len(seg) + 1) + seg[1:] for seg in segments)
+    path.write_bytes(data[:at] + extra + data[at:])
+    return path

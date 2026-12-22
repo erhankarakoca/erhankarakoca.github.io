@@ -465,3 +465,62 @@ def test_png_with_trns_chunk_is_flattened_on_white(tmp_path, mode, kw, fill):
     assert Image.open(src).has_transparency_data
     entry, full, _ = run_one(src, tmp_path)
     assert Image.open(full / entry["file"]).getpixel((5, 5)) == (255, 255, 255)
+
+
+# ---- fix round 2: the originals guard compares identity, not text ---------------
+
+def case_insensitive(folder: Path) -> bool:
+    probe = folder / "CaseProbe"
+    probe.write_text("x")
+    try:
+        return (folder / "caseprobe").exists()
+    finally:
+        probe.unlink()
+
+
+def test_source_given_in_other_letter_case_is_refused(tmp_path):
+    if not case_insensitive(tmp_path):
+        pytest.skip("case-sensitive disk")
+    site = tmp_path / "Site"
+    folder = site / "assets" / "photos" / "orig"
+    folder.mkdir(parents=True)
+    original = make_gps_jpeg(folder / "a.jpg")
+    before = original.read_bytes()
+    for text in ("SITE/ASSETS/Photos/orig", "site/assets/photos/ORIG", "SITE/assets"):
+        with pytest.raises(ValueError, match="assets"):
+            pp.prepare_album(tmp_path / text, site, "orig", "T", "P", "2026-01")
+    assert original.read_bytes() == before
+
+
+def test_source_reached_through_a_symlinked_parent_is_refused(tmp_path):
+    site = tmp_path / "site"
+    folder = site / "assets" / "inbox"
+    folder.mkdir(parents=True)
+    make_plain_jpeg(folder / "a.jpg")
+    (tmp_path / "shortcut").symlink_to(site, target_is_directory=True)
+    with pytest.raises(ValueError, match="assets"):
+        album(site, src=tmp_path / "shortcut" / "assets" / "inbox")
+
+
+def test_source_that_is_the_output_folder_behind_a_symlinked_photos_folder(tmp_path):
+    site = tmp_path / "site"
+    (site / "assets").mkdir(parents=True)
+    elsewhere = tmp_path / "elsewhere"
+    (elsewhere / "orig" / "thumb").mkdir(parents=True)
+    (site / "assets" / "photos").symlink_to(elsewhere, target_is_directory=True)
+    original = make_gps_jpeg(elsewhere / "orig" / "a.jpg")
+    before = original.read_bytes()
+    for src in (elsewhere / "orig", elsewhere / "orig" / "thumb", site / "assets" / "photos" / "orig"):
+        with pytest.raises(ValueError):
+            pp.prepare_album(src, site, "orig", "T", "P", "2026-01")
+    assert original.read_bytes() == before
+    assert not (site / "_data").exists()
+
+
+def test_other_folders_beside_the_site_are_fine(tmp_path):
+    site = tmp_path / "site"
+    (site / "assets").mkdir(parents=True)
+    src = tmp_path / "site-originals"
+    src.mkdir()
+    make_plain_jpeg(src / "a.jpg")
+    assert len(album(site, src=src)) == 1
