@@ -12,12 +12,17 @@
 {% for file in page.css %}<link rel="stylesheet" href="/assets/css/{{ file }}">
 {% endfor %}</head>
 <body class="page-{{ page.nav }}">
+{% if page.own_nav %}{{ content }}
 <div class="wrap">
-{% unless page.own_nav %}{% include nav.html %}
-{% endunless %}{{ content }}
 {% include footer.html %}
 </div>
+{% else %}<div class="wrap">
+{% include nav.html %}
+{{ content }}
+{% include footer.html %}
+</div>
+{% endif %}
 <script src="/assets/js/theme.js"></script>
-{% for s in page.js %}<script src="{{ s.src }}"{% if s.module %} type="module"{% endif %}></script>
+{% for s in page.js %}{% assign first = s.src | slice: 0 %}<script src="{% if first == '/' %}{{ s.src }}{% else %}/assets/js/{{ s.src }}{% endif %}"{% if s.module %} type="module"{% endif %}></script>
 {% endfor %}</body>
 </html>

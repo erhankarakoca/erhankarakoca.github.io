@@ -77,3 +77,39 @@ def test_page_css_and_js_front_matter_are_rendered(site_empty):
     # no page uses them yet; the layout must at least not emit empty tags
     s = soup(site_empty, "/about/")
     assert not [x for x in s.find_all("script") if x.get("src") == ""]
+
+
+@pytest.fixture(scope="module")
+def site_extra(tmp_path_factory):
+    from tests.conftest import _clean_copy, build
+
+    root = tmp_path_factory.mktemp("extra")
+    src = _clean_copy(root / "src")
+    (src / "scripts-test.html").write_text(
+        "---\nlayout: default\npermalink: /scripts-test/\nnav: about\ntitle: S\n"
+        "js:\n  - {src: x.js}\n  - {src: /assets/vendor/y.js, module: true}\n---\n<p id=\"c\">content</p>\n")
+    (src / "own-nav-test.html").write_text(
+        "---\nlayout: default\npermalink: /own-nav-test/\nnav: home\ntitle: O\nown_nav: true\n---\n"
+        "<section id=\"hero\"><div class=\"wrap\">hero</div></section>\n")
+    return build(src, root / "site")
+
+
+def test_js_src_resolution(site_extra):
+    scripts = [s for s in soup(site_extra, "/scripts-test/").body.find_all("script") if s.get("src")]
+    assert [s["src"] for s in scripts] == ["/assets/js/theme.js", "/assets/js/x.js", "/assets/vendor/y.js"]
+    assert [s.get("type") for s in scripts] == [None, None, "module"]
+
+
+def test_own_nav_page_is_full_bleed(site_extra):
+    s = soup(site_extra, "/own-nav-test/")
+    assert s.select("nav.top") == []
+    hero = s.select_one("#hero")
+    assert hero.find_parent(class_="wrap") is None
+    assert s.select_one("footer").find_parent(class_="wrap") is not None
+
+
+def test_normal_page_content_and_footer_in_wrap(site_extra):
+    s = soup(site_extra, "/scripts-test/")
+    assert s.select_one("#c").find_parent(class_="wrap") is not None
+    assert s.select_one("footer").find_parent(class_="wrap") is not None
+    assert len(s.select("nav.top")) == 1
