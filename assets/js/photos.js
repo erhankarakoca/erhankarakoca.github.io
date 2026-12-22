@@ -102,11 +102,28 @@
   var idx = 0;
   var opener = null;
   var token = 0;
+  var loader = null; // the one full-size load in flight
+  var pending = 0; // timer that starts it after paging
+  var PAGING_DELAY = 150;
 
   /* The counter and caption change at once. The picture area shows this photo's thumbnail, scaled to the
      full size, until the full version has loaded; a late answer for an earlier photo is ignored, and if
      the full version fails the thumbnail stays. */
-  function show(i) {
+  function cancelFull() {
+    clearTimeout(pending);
+    pending = 0;
+    if (loader) { loader.onload = loader.onerror = null; loader.src = ''; loader = null; }
+  }
+
+  function loadFull(url, mine) {
+    var full = new Image();
+    loader = full;
+    full.onload = function () { if (mine === token) vimg.src = full.src; if (loader === full) loader = null; };
+    full.onerror = function () { if (loader === full) loader = null; };
+    full.src = url;
+  }
+
+  function show(i, immediate) {
     idx = (i + tiles.length) % tiles.length;
     var tile = tiles[idx];
     var img = tile.querySelector('img');
@@ -121,9 +138,10 @@
     vimg.height = +img.getAttribute('height');
     vimg.alt = img.alt;
     vimg.src = img.getAttribute('src');
-    var full = new Image();
-    full.onload = function () { if (mine === token) vimg.src = full.src; };
-    full.src = img.dataset.full;
+    cancelFull();
+    // opening starts the full load at once; paging waits until the viewer has stayed on this photo
+    if (immediate) loadFull(img.dataset.full, mine);
+    else pending = setTimeout(function () { pending = 0; loadFull(img.dataset.full, mine); }, PAGING_DELAY);
   }
 
   gallery.addEventListener('click', function (e) {
@@ -131,7 +149,7 @@
     if (!tile) return;
     tiles = [].slice.call(gallery.querySelectorAll('section.album:not([hidden]) .tile'));
     opener = tile;
-    show(tiles.indexOf(tile));
+    show(tiles.indexOf(tile), true);
     dlg.showModal();
     document.getElementById('vclose').focus();
   });
@@ -150,6 +168,7 @@
   });
   dlg.addEventListener('close', function () {
     token++;
+    cancelFull();
     if (opener) opener.focus();
   });
   // a click on the dark area around the photo closes it

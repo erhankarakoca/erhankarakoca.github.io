@@ -119,3 +119,12 @@ def test_albums_yml_header_survives_prepare_album(tmp_path):
     pp.prepare_album(pics, src, "t", "T", "P", "2026-01")
     after = (src / "_data" / "albums.yml").read_text(encoding="utf-8")
     assert after.startswith(header)
+
+
+def test_nothing_tells_the_reader_to_run_prepare_photos_with_system_python():
+    """The system python3 has no Pillow or PyYAML; the venv's python must be named."""
+    for folder in ("tools", "_data"):
+        for path in (REPO / folder).rglob("*"):
+            if path.is_file() and path.suffix in {".py", ".yml", ".md"}:
+                assert "python3 tools/prepare_photos.py" not in path.read_text(encoding="utf-8"), path
+    assert ".venv/bin/python tools/prepare_photos.py" in (REPO / "_data" / "albums.yml").read_text(encoding="utf-8")

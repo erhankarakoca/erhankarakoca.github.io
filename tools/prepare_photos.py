@@ -1,6 +1,6 @@
 """Prepare photos for the site: web-sized copies with no metadata, listed in _data/albums.yml.
 
-    python3 tools/prepare_photos.py SRC_DIR --album ID [--title T --place P --date YYYY-MM]
+    .venv/bin/python tools/prepare_photos.py SRC_DIR --album ID [--title T --place P --date YYYY-MM]
 
 Phone photos carry the GPS position where they were taken. Every image written here is built
 from the pixels alone (plus the ICC colour profile of RGB images), so nothing else is carried over.

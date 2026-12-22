@@ -406,7 +406,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"{path}: {reason}")
     if found:
         print("These files have a location or could not be shown to be clean. "
-              "Run tools/prepare_photos.py on the originals.", file=sys.stderr)
+              "Run .venv/bin/python tools/prepare_photos.py on the originals.", file=sys.stderr)
     return 1 if found or failed else 0
 
 

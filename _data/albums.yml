@@ -3,7 +3,7 @@
 # Don't type this by hand. Put the original photos in a folder OUTSIDE this site folder
 # (originals never go into the site: they carry the place they were taken), then run:
 #
-#   python3 tools/prepare_photos.py ~/Pictures/istanbul --album istanbul \
+#   .venv/bin/python tools/prepare_photos.py ~/Pictures/istanbul --album istanbul \
 #       --title "Istanbul" --place "Istanbul, Türkiye" --date 2026-11
 #
 # The script makes the web-sized copies (without location data) in assets/photos/istanbul/

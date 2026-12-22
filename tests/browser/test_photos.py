@@ -199,6 +199,14 @@ def test_slow_full_photo_shows_the_thumbnail_of_the_new_photo(base_url_full, ope
     assert "02.jpg" in vimg_src(page)
 
 
+def release(routes):
+    for r in routes:
+        try:
+            r.continue_()
+        except Exception:  # the page already cancelled this request
+            pass
+
+
 def test_quick_arrows_end_on_the_right_photo(base_url_full, open_page):
     page = open_page(base_url_full + "/photos/")
     held = []
@@ -208,34 +216,27 @@ def test_quick_arrows_end_on_the_right_photo(base_url_full, open_page):
     page.keyboard.press("ArrowRight")
     page.keyboard.press("ArrowRight")
     assert page.inner_text("#vcount") == "4 / 10"
-    page.wait_for_timeout(400)
-    assert len(held) >= 3
-    # release the newest first, then the older ones: the old photos must not replace the new one
-    for r in reversed(held):
-        r.continue_()
+    page.wait_for_timeout(500)
+    assert [r.request.url.rsplit("/", 1)[1] for r in held][-1] == "04.jpg"
+    release(reversed(held))  # the newest first, then the older ones
     page.wait_for_function("document.getElementById('vimg').getAttribute('src').indexOf('/thumb/') < 0")
     page.wait_for_timeout(300)
     assert "04.jpg" in vimg_src(page)
-    assert "/thumb/" not in vimg_src(page)
 
 
-def test_old_photo_arriving_late_does_not_replace_the_new_one(base_url_full, open_page):
+def test_paused_photo_arriving_late_does_not_replace_the_new_one(base_url_full, open_page):
     page = open_page(base_url_full + "/photos/")
     held = []
     hold_full_photos(page, held)
     tile(page, 1).click()
     page.keyboard.press("ArrowRight")
+    page.wait_for_timeout(400)  # photo 2's full file is requested and held
     page.keyboard.press("ArrowRight")  # photo 3
-    page.wait_for_timeout(300)
-    first = [r for r in held if "01" in r.request.url]
-    assert first
-    first[0].continue_()
-    page.wait_for_timeout(400)
+    page.wait_for_timeout(50)
+    release(held)
+    page.wait_for_timeout(100)
     assert page.inner_text("#vcount") == "3 / 10"
     assert "03" in vimg_src(page) and "/thumb/" in vimg_src(page)
-    for r in held:
-        if r is not first[0]:
-            r.continue_()
 
 
 def test_failed_full_photo_keeps_the_thumbnail(base_url_full, open_page):
@@ -257,3 +258,51 @@ def test_themes_and_empty_page(base_url_full, base_url_empty, open_page):
     assert page.locator(".empty").inner_text().split() == "No photos yet. The first album is on its way.".split()
     assert page.locator("#albums button").count() == 0
     assert page.errors == []
+
+
+def watch_full_requests(page):
+    """Record requests for full-size Istanbul photos (not thumbnails); return (urls, failed)."""
+    urls, failed = [], []
+    page.on("request", lambda r: urls.append(r.url) if "/assets/photos/istanbul/" in r.url and "/thumb/" not in r.url else None)
+    page.on("requestfailed", lambda r: failed.append(r.url) if "/assets/photos/istanbul/" in r.url and "/thumb/" not in r.url else None)
+    return urls, failed
+
+
+def test_quick_paging_downloads_only_the_first_and_last_full_photo(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/")
+    urls, _ = watch_full_requests(page)
+    tile(page, 1).click()
+    for _ in range(5):
+        page.keyboard.press("ArrowRight")
+    assert page.inner_text("#vcount") == "6 / 10"
+    page.wait_for_function("document.getElementById('vimg').getAttribute('src').indexOf('/thumb/') < 0")
+    page.wait_for_timeout(300)
+    names = [u.rsplit("/", 1)[1] for u in urls]
+    assert len(names) == 2 and names[0].startswith("01") and names[1] == "06.jpg", names
+    assert "06.jpg" in vimg_src(page)
+
+
+def test_closing_right_after_paging_starts_no_full_request(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/")
+    urls, _ = watch_full_requests(page)
+    tile(page, 1).click()
+    page.wait_for_timeout(300)
+    before = len(urls)
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(500)
+    assert len(urls) == before
+
+
+def test_full_load_in_flight_is_aborted_when_the_viewer_moves_on(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/")
+    held = []
+    page.route("**/assets/photos/istanbul/**", lambda r: r.continue_() if "/thumb/" in r.request.url else held.append(r))
+    failed = []
+    page.on("requestfailed", lambda r: failed.append(r.url) if "/thumb/" not in r.url else None)
+    tile(page, 1).click()
+    page.wait_for_timeout(300)
+    assert held  # photo 1's full file is requested and still in flight
+    page.keyboard.press("ArrowRight")
+    page.wait_for_timeout(500)
+    assert any("01" in u for u in failed), failed
