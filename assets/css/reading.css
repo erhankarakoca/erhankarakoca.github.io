@@ -1,0 +1,68 @@
+/* What I’m Reading. Shared tokens, .kicker and .empty live in site.css. */
+header.rhead{padding:26px 0 8px}
+header.rhead h1{font-size:clamp(40px,5.6vw,64px);font-weight:800;letter-spacing:-.035em;margin:6px 0 0;line-height:1.02}
+header.rhead p{color:var(--muted);max-width:640px;font-size:17px;margin:14px 0 0}
+
+section.list{margin:20px 0 64px}
+#years{border-top:1px solid var(--line)}
+details.year{border-bottom:1px solid var(--line)}
+details.year summary{list-style:none;display:flex;align-items:center;gap:18px;padding:18px 2px;cursor:pointer;user-select:none}
+details.year summary::-webkit-details-marker{display:none}
+details.year summary:focus-visible{outline:2px solid var(--acc-ink);outline-offset:4px;border-radius:8px}
+.y{font-size:30px;font-weight:800;letter-spacing:-.03em;color:var(--fg);font-variant-numeric:tabular-nums;line-height:1}
+details.year[open] .y{color:var(--acc-ink)}
+.cnt{font-size:14px;color:var(--muted);white-space:nowrap}
+.spines{flex:1;display:flex;align-items:flex-end;gap:3px;height:46px;min-width:0;overflow:hidden;border-bottom:2px solid rgba(var(--fg-rgb),.14);margin-left:8px}
+.spines i{flex:none;width:11px;height:var(--h,34px);border-radius:2px 2px 0 0;background-color:#141b3c;background-image:linear-gradient(180deg,color-mix(in srgb,var(--k1) var(--a,75%),#141b3c),color-mix(in srgb,var(--k2) var(--b,55%),#0a0f24));box-shadow:inset 2px 0 rgba(255,255,255,.14)}
+details.year[open] .spines{visibility:hidden}
+.chev{flex:none;width:10px;height:10px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg) translate(-3px,-3px);transition:transform .25s}
+details.year[open] .chev{transform:rotate(225deg) translate(-3px,-3px)}
+.yb{padding:4px 0 30px}
+.lbl{font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:8px 0 14px}
+
+/* covers: plain navy until covers.js draws the shape, so the page reads the same with scripts off */
+.cover{position:relative;aspect-ratio:2/3;border-radius:3px 8px 8px 3px;overflow:hidden;padding:12px 11px 11px 16px;display:flex;flex-direction:column;justify-content:space-between;
+  background-color:#12193d;background-image:linear-gradient(var(--ang,180deg),#1b2452,#0a0f25);box-shadow:0 0 0 1px rgba(var(--fg-rgb),.06),0 14px 30px -14px rgba(0,0,0,.8);transition:transform .25s ease}
+.cover>div{position:relative;z-index:1}
+.cover::before{content:"";position:absolute;left:0;top:0;bottom:0;width:7px;z-index:2;background:linear-gradient(90deg,rgba(0,0,0,.4),rgba(255,255,255,.1) 85%,rgba(0,0,0,.2))}
+.cover::after{content:"";position:absolute;z-index:0;pointer-events:none}
+.cover.s0::after{width:100%;aspect-ratio:1;border-radius:50%;left:var(--x);top:var(--y);background:linear-gradient(150deg,var(--k1),var(--k2))}
+.cover.s1::after{left:0;right:0;top:var(--y);height:22%;background:linear-gradient(90deg,var(--k1),var(--k2))}
+.cover.s2::after{width:136%;aspect-ratio:1;border-radius:50%;left:-18%;top:var(--y);background:linear-gradient(180deg,var(--k1),var(--k2) 45%)}
+.cover .ct{font-size:13px;font-weight:800;line-height:1.15;letter-spacing:-.01em;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.5);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.cover .ca{font-size:10.5px;font-weight:700;color:#fff;letter-spacing:.02em;text-shadow:0 1px 6px rgba(0,0,0,.7),0 0 2px rgba(0,0,0,.6);overflow-wrap:anywhere}
+.cover,.spines i{--k1:var(--acc);--k2:var(--acc2)}
+.cover.k2,.spines i.k2{--k1:var(--acc2);--k2:var(--acc)}
+
+.now{display:grid;gap:14px;margin-bottom:26px}
+.nowcard{display:grid;grid-template-columns:132px minmax(0,1fr);gap:22px;align-items:center;border:1px solid var(--line);border-radius:18px;padding:16px;background:rgba(var(--fg-rgb),.025);max-width:620px}
+.nowcard .k{font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--acc-ink);display:flex;align-items:center;gap:8px}
+.nowcard .k::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--acc);animation:pulse 2.4s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--acc) 55%,transparent)}100%{box-shadow:0 0 0 9px transparent}}
+.nowcard h3{font-size:22px;font-weight:800;letter-spacing:-.02em;margin:6px 0 0;line-height:1.15;overflow-wrap:anywhere}
+.nowcard .au{color:var(--muted);font-size:15px;margin-top:3px}
+.nowcard .note{color:var(--muted);font-size:14.5px;margin-top:10px}
+.nowcard .when{font-size:13px;color:var(--muted);margin-top:10px}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:26px 20px}
+.book{min-width:0}
+.book .cover:hover{transform:translateY(-4px)}
+.book .bt{font-size:14px;font-weight:700;margin-top:10px;line-height:1.25;overflow-wrap:anywhere}
+.book .ba{font-size:13px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.book .bm{font-size:12px;font-weight:700;color:var(--acc-ink);margin-top:5px;letter-spacing:.04em}
+.book .bn{font-size:13px;color:var(--muted);margin-top:5px;line-height:1.4}
+
+@media (max-width:560px){
+  header.rhead p{font-size:16px}
+  .y{font-size:26px}
+  details.year summary{gap:12px}
+  .spines{height:38px}.spines i{width:9px}
+  .nowcard{grid-template-columns:96px minmax(0,1fr);gap:16px;padding:12px}
+  .nowcard h3{font-size:19px}
+  .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 12px}
+  .cover{padding:9px 8px 8px 12px}.cover .ct{font-size:11px}.cover .ca{font-size:9px}
+  .book .bt{font-size:13px}.book .ba{font-size:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  .nowcard .k::before{animation:none}.cover{transition:none}.book .cover:hover{transform:none}
+}

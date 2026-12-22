@@ -1,0 +1,32 @@
+- year: 2026
+  title: "Book title"
+  author: "Author name"
+  status: reading
+  month: Dec
+  note: "Optional: a line about why you picked it up."
+- year: 2026
+  title: "Another book title"
+  author: "Author name"
+  status: read
+  month: Nov
+  note: "Optional one-line thought."
+- year: 2026
+  title: "A third book"
+  author: "Author name"
+  status: read
+  month: Oct
+- year: 2026
+  title: "Kürk Mantolu Madonna ve İnce Memed ile birlikte çok uzun bir başlık"
+  author: "Sabahattin Ali"
+  status: read
+  month: Sep
+- year: 2025
+  title: "Old book A"
+  author: "Author name"
+  status: read
+  month: Mar
+- year: 2025
+  title: "Old book B"
+  author: "Author name"
+  status: read
+  month: Jul
