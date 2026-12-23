@@ -11,14 +11,21 @@ import sys
 from pathlib import Path
 
 CLASS_ATTR = re.compile(r"""class\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE)
+EMPTY_LINK = re.compile(r"""(?<![-\w])href\s*=\s*(?:"#"|'#'|#(?=[\s>/]))""", re.IGNORECASE)
+PHOTO_PLACEHOLDER = re.compile(r"""aria-label\s*=\s*(["'])Photo placeholder\1""", re.IGNORECASE)
+
+
+def _is_placeholder(line: str) -> bool:
+    if any("ph" in (m.group(1) or m.group(2) or "").split() for m in CLASS_ATTR.finditer(line)):
+        return True
+    return bool(EMPTY_LINK.search(line) or PHOTO_PLACEHOLDER.search(line))
 
 
 def find_placeholders(site_dir: Path) -> list[str]:
-    """Lines of about/index.html with an element whose class list includes `ph`."""
+    """Lines of about/index.html with a `ph` class, a link to a bare `#`, or the photo placeholder."""
     about = Path(site_dir) / "about" / "index.html"
     lines = about.read_text(encoding="utf-8", errors="replace").splitlines()
-    return [line.strip() for line in lines
-            if any("ph" in (m.group(1) or m.group(2) or "").split() for m in CLASS_ATTR.finditer(line))]
+    return [line.strip() for line in lines if _is_placeholder(line)]
 
 
 def main(argv: list[str] | None = None) -> int:

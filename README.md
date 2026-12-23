@@ -203,9 +203,15 @@ publishes it. You can follow it, or run it again with **Run workflow**, on the r
 a check fails, the public site stays as it was, and the log of the failed step says why.
 
 **The first deploy fails on purpose while the About page has placeholders.** Replace every
-`<span class="ph">…</span>` in `about.html` with your own text (or remove the line), and give each contact link its
-real address in place of `href="#"`, and replace the "EK" photo placeholder (`<div class="photo" …>`) with your
-picture. The check only looks for `class="ph"`, so it does not notice those last two. Then check:
+`<span class="ph">…</span>` in `about.html` with your own text (or remove the line) and give each contact link its
+real address in place of `href="#"` (or remove the link). For the "EK" circle, either delete the whole
+`<div class="photo" …>…</div>` line, or replace it with your picture, saved without location data in `assets/img/`:
+
+```html
+<div class="photo"><img src="/assets/img/me.jpg" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover"></div>
+```
+
+The check looks for all three. Then check:
 
 ```sh
 bundle exec jekyll build
