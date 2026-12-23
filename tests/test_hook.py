@@ -93,6 +93,55 @@ def test_a_changed_photo_is_checked_again(repo):
     assert commits(repo) == 1
 
 
+def test_a_rename_to_a_picture_name_is_checked(repo):
+    make_gps_jpeg(repo / "data.json", size=(40, 30))  # accepted by its ending, so it can be committed
+    assert commit_all(repo).returncode == 0
+    assert git(repo, "mv", "data.json", "photo.jpg").returncode == 0
+    result = git(repo, "commit", "-m", "test")
+    assert result.returncode != 0
+    assert "photo.jpg: has a GPS position" in result.stderr
+    assert commits(repo) == 1
+
+
+def test_a_commit_from_a_subfolder_is_checked(repo):
+    make_plain_jpeg(repo / "assets" / "clean.jpg", size=(40, 30))
+    assert git(repo / "assets", "add", "clean.jpg").returncode == 0
+    result = git(repo / "assets", "commit", "-m", "test")
+    assert result.returncode == 0, result.stdout + result.stderr
+    make_gps_jpeg(repo / "assets" / "bad.jpg", size=(40, 30))
+    assert git(repo / "assets", "add", "bad.jpg").returncode == 0
+    result = git(repo / "assets", "commit", "-m", "test")
+    assert result.returncode != 0 and "assets/bad.jpg: has a GPS position" in result.stderr
+    assert commits(repo) == 1
+
+
+def assert_stopped_because_the_check_did_not_run(repo, result):
+    assert result.returncode != 0
+    assert "the location check did not run" in result.stderr
+    assert "files listed above" not in result.stderr
+    assert commits(repo) == 0
+
+
+def test_missing_python_blocks_the_commit(repo, tmp_path):
+    (repo / "notes.md").write_text("first\n")
+    assert git(repo, "add", "-A").returncode == 0
+    tools = tmp_path / "bin"  # everything the hook needs, except python3
+    tools.mkdir()
+    for name in ("git", "sh", "mktemp", "rm", "mkdir"):
+        (tools / name).symlink_to(shutil.which(name))
+    result = subprocess.run([str(tools / "git"), "commit", "-m", "test"], cwd=repo,
+                            env=dict(git_env(), PATH=str(tools)), capture_output=True, text=True)
+    assert "python3" in result.stderr
+    assert_stopped_because_the_check_did_not_run(repo, result)
+
+
+def test_a_crashing_checker_blocks_the_commit(repo):
+    (repo / "tools" / "check_photos.py").write_text("raise RuntimeError('broken checker')\n")
+    result = commit_all(repo)
+    assert "broken checker" in result.stderr
+    assert_stopped_because_the_check_did_not_run(repo, result)
+
+
 def test_hook_is_committed_as_executable():
     listed = subprocess.run(["git", "ls-files", "-s", "tools/hooks/pre-commit"], cwd=REPO,
                             capture_output=True, text=True, check=True).stdout

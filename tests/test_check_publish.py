@@ -88,6 +88,7 @@ def test_built_about_passes_once_its_own_placeholders_are_filled(site_empty, tmp
         tag["class"] = [c for c in tag["class"] if c != "ph"]
     for link in page.select(".contact a"):
         link["href"] = "https://example.org/"
-    page.select_one(".photo").decompose()
+    for circle in page.select('[aria-label="Photo placeholder"]'):
+        circle.decompose()
     about(tmp_path, str(page))
     assert cpub.find_placeholders(tmp_path) == []

@@ -8,3 +8,5 @@
 __pycache__/
 .pytest_cache/
 .DS_Store
+# unfinished posts stay on this computer: the repository is public
+/_drafts/

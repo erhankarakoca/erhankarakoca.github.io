@@ -73,6 +73,12 @@ Only `title` is required. Put it in quotes, because a colon would otherwise brea
 by itself: on the day, push something or run the workflow again (see [Publish](#publish)). To preview it before
 then, use `bundle exec jekyll serve --future`.
 
+**Hidden on the site is not private.** The repository is public, so once you push a future-dated post, anyone can
+read its source on GitHub. Keep unfinished posts in `_drafts/` instead (make the folder, and leave the date out of
+the file name, for example `_drafts/my-first-post.md`). Git ignores that folder, so it stays on this computer and
+your pushes do not back it up. Preview drafts with `bundle exec jekyll serve --drafts`. When one is ready, move it
+into `_posts/` and put the date in its name.
+
 ### Equations
 
 Add `math: true` to the front matter and write LaTeX between **two** dollar signs, both inside a sentence and on
@@ -110,8 +116,25 @@ Put the picture in `assets/img/` and write this HTML in the post, with empty lin
 </figure>
 ```
 
-Use JPEG, PNG, WebP or SVG. A photo straight from a phone carries its location and the commit will be refused:
-put photos in an album instead, or remove the location first.
+Use JPEG, PNG, WebP or SVG. A photo from a phone or camera must first go through the steps in
+[Add one picture](#add-one-picture).
+
+## Add one picture
+
+For a photo in a post, or your portrait on About. A phone JPEG can be refused even after you remove its location
+yourself, so let the photo tool make a clean, web-sized copy. Replace `~/Pictures/IMG_1234.jpg` with your photo
+(JPEG, PNG or WebP) and `me` with the name you want:
+
+```sh
+tmp=$(mktemp -d) && mkdir "$tmp/in" &&
+cp ~/Pictures/IMG_1234.jpg "$tmp/in/me.jpg" &&
+.venv/bin/python tools/prepare_photos.py "$tmp/in" --site-root "$tmp" \
+    --album one --title one --place one --date 2026-01 &&
+mkdir -p assets/img && cp "$tmp/assets/photos/one/me.jpg" assets/img/
+```
+
+The result is `assets/img/me.jpg`. The album options only satisfy the tool: nothing is added to your Photos page.
+The working copies stay in a temporary folder outside this one, which macOS clears by itself.
 
 ## Add a book
 
@@ -149,11 +172,17 @@ This writes web-sized copies without location data to `assets/photos/istanbul/` 
 first. Run it again with the same `--album` to add more photos (title, place and date are then not needed).
 
 In `_data/albums.yml` you may add a `caption:` to a photo, reorder photos or remove them. A photo removed from
-the list stays in `assets/photos/` (and public) until you delete both copies there, the one in `thumb/` too.
+the list stays in `assets/photos/` (and on the site) until you delete both copies there, the one in `thumb/` too.
+Deleting them takes it off the site, but it stays in the repository's public git history.
 
 ## Check for locations
 
-The commit hook runs this for you on what you commit. To run the checks by hand:
+**Whatever you push is public at once**, before GitHub checks anything. If a check then fails, the site does not
+change, but the file is already readable in the repository, and deleting it in a later commit is not enough: it
+stays in the history. So the check that protects you is the one before the commit. The commit hook only works
+where you switched it on, and it does not cover automatic merge commits or files uploaded through github.com.
+
+The hook checks what you commit. To run the checks by hand:
 
 ```sh
 python3 tools/check_photos.py assets
@@ -180,16 +209,56 @@ copies, so your posts and photos are not touched. For a quick run without the br
 
 ## Publish
 
-Once, on GitHub: create the public repository `erhankarakoca.github.io`, then under **Settings → Pages** set
-**Source** to **GitHub Actions**. Create the repository empty (no README, licence or `.gitignore`), or the first
-push is rejected. Then connect this folder to it and push `main` for the first time:
+**Whatever you push is public at once**, even if a check then fails, and deleting it in a later commit does not
+remove it from the history. GitHub may also publish a `.github.io` repository by itself on the first push, without
+the checks here. So finish About and pass the checks before the repository gets anything.
+
+### The first time
+
+1. Fill in `about.html`. Replace every `<span class="ph">…</span>` with your own text (or remove the line) and give
+   each contact link its real address in place of `href="#"` (or remove the link); an email address is written
+   `href="mailto:…"`. For the "EK" circle, either delete the whole `<div class="photo" …>…</div>` line, or make
+   `assets/img/me.jpg` with [Add one picture](#add-one-picture) and replace the line with:
+
+```html
+<div class="photo"><img src="/assets/img/me.jpg" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover"></div>
+```
+
+2. Check. The last three commands print nothing when all is well:
+
+```sh
+bundle exec jekyll build
+python3 tools/check_publish.py _site
+python3 tools/check_photos.py assets
+python3 tools/check_photos.py _site
+```
+
+3. Commit:
+
+```sh
+git add -A
+git status          # read the list before committing
+git commit -m "Fill in About"
+```
+
+4. On GitHub, create the public repository `erhankarakoca.github.io`, empty (no README, licence or `.gitignore`),
+   or the first push is rejected. Under **Settings → Pages**, set **Source** to **GitHub Actions**. If GitHub does
+   not offer that while the repository is empty, do it right after the next step.
+
+5. Connect this folder to the repository and push:
 
 ```sh
 git remote add origin https://github.com/erhankarakoca/erhankarakoca.github.io.git
 git push -u origin main
 ```
 
-After that, publishing is committing your changes on `main` and pushing:
+6. Look at **Settings → Pages** again and confirm that **Source** still says **GitHub Actions**. If you set it only
+   now, or the first run failed because of it, open the **Actions** tab, choose the workflow and press
+   **Run workflow**.
+
+### After that
+
+Commit your changes on `main` and push:
 
 ```sh
 git add -A
@@ -198,22 +267,6 @@ git commit -m "Add a post"
 git push
 ```
 
-The workflow in `.github/workflows/pages.yml` checks the pictures, builds the site, checks it again and
-publishes it. You can follow it, or run it again with **Run workflow**, on the repository's **Actions** tab. If
-a check fails, the public site stays as it was, and the log of the failed step says why.
-
-**The first deploy fails on purpose while the About page has placeholders.** Replace every
-`<span class="ph">…</span>` in `about.html` with your own text (or remove the line) and give each contact link its
-real address in place of `href="#"` (or remove the link). For the "EK" circle, either delete the whole
-`<div class="photo" …>…</div>` line, or replace it with your picture, saved without location data in `assets/img/`:
-
-```html
-<div class="photo"><img src="/assets/img/me.jpg" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover"></div>
-```
-
-The check looks for all three. Then check:
-
-```sh
-bundle exec jekyll build
-python3 tools/check_publish.py _site
-```
+The workflow in `.github/workflows/pages.yml` checks the pictures, builds the site, checks the pictures again and
+checks that About is filled in, then publishes. Follow it on the repository's **Actions** tab. If a check fails,
+the public site stays as it was, and the log of the failed step says why.

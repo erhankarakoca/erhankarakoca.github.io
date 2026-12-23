@@ -17,7 +17,13 @@ git diff --cached --name-only --no-renames --diff-filter=d -z > "$tmp/names"
 git checkout-index -z --stdin --prefix="$tmp/staged/" < "$tmp/names"
 
 cd "$tmp/staged"
-if ! python3 "$checker" . >&2; then
-    echo "Commit stopped. Replace or remove the files listed above, then 'git add' again." >&2
+# the refused files go to stdout; a check that could not run lists none
+if ! refused=$(python3 "$checker" .); then
+    if [ -n "$refused" ]; then
+        printf '%s\n' "$refused" >&2
+        echo "Commit stopped. Replace or remove the files listed above, then 'git add' again." >&2
+    else
+        echo "Commit stopped: the location check did not run. See the error above (is python3 installed?)." >&2
+    fi
     exit 1
 fi
