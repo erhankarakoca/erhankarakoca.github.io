@@ -123,13 +123,12 @@ function globeSim(){
   const orbit=(u,Om)=>{const x=RS*Math.cos(u),z=RS*Math.sin(u),y1=-z*Math.sin(INC),z1=z*Math.cos(INC),c=Math.cos(Om),s=Math.sin(Om);return [x*c+z1*s,y1,-x*s+z1*c];};
   const occl=q=>q.z>0&&(q.X*q.X+q.Y*q.Y)<1;
   let sp=[],route=null,routeT=-99;
-  const TAU=Math.PI*2,LOCD=8.5,ER=6371;let mode='route',loc=null,cut=false;const rNoise=new Map();
+  const TAU=Math.PI*2,LOCD=8.5,ER=6371;let loc=null,cut=false;const rNoise=new Map();
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nrm=a=>{const l=Math.hypot(...a);return a.map(x=>x/l);};
   const dot3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
   // how well a place on the ground can be seen: 1 in view, 0 from the horizon on (it lies at depth -1/f, seen from f radii away).
-  // On the last few degrees before it a route or a localisation fades out; pickRoute and pickLoc choose places that are in full view.
-  // A still picture does not fade: a place is in it or not
-  const EDGE=.2,sight=v=>{const d=-P(cam,...v).z-1/cam.f;return d<=0?0:STILL?1:sm(d/(EDGE-1/cam.f));};
+  // On the last few degrees before it a route or a localisation fades out; pickRoute and pickLoc choose places that are in full view
+  const EDGE=.2,sight=v=>sm((-P(cam,...v).z-1/cam.f)/(EDGE-1/cam.f));
   const routeSight=()=>Math.min(sight(route.a.v),sight(route.b.v));
   function visSats(v,minEl){const r=[];sp.forEach((o,i)=>{const d=[o[0]-v[0],o[1]-v[1],o[2]-v[2]],el=dot3(d,v)/Math.hypot(...d);if(el>minEl)r.push([el,i]);});return r.sort((a,b)=>b[0]-a[0]).map(e=>e[1]);}
   function pickLoc(t){const pool=land.length?land:all;
@@ -140,12 +139,12 @@ function globeSim(){
   function sCirc(ctx,c,rho,n){const ax=Math.abs(c[1])<.9?[0,1,0]:[1,0,0],e1=nrm(cross(c,ax)),e2=cross(c,e1);let pen=false;ctx.beginPath();
     for(let k=0;k<=n;k++){const th=k/n*TAU,cr=Math.cos(rho),sr=Math.sin(rho),ct=Math.cos(th),st=Math.sin(th),p=[0,1,2].map(d=>cr*c[d]+sr*(ct*e1[d]+st*e2[d])),q=P(cam,...p);if(q.z<0){pen?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y);pen=true;}else pen=false;}}
   function pickRoute(t){
-    const vis=cities.filter(c=>P(cam,...c.v).z<-EDGE);if(vis.length<2){route=null;return;}
+    const vis=cities.filter(c=>P(cam,...c.v).z<-EDGE);if(vis.length<2)return false;
     let best=null;for(let tries=0;tries<30;tries++){const a=vis[(Math.random()*vis.length)|0],b=vis[(Math.random()*vis.length)|0];if(a===b||dot3(a.v,b.v)>.6)continue;
       const bp=bestPath(a.v,b.v);if(!bp)continue;const dt=bp.dt;
       if(!best||dt<best.dt)best={a,b,path:bp.path,dt};if(dt<1.18)break;}
-    if(best&&best.dt<1.3){route={a:best.a,b:best.b,path:best.path,old:null,oldT:-9,rt:t};routeT=t;return;}
-    route=null;
+    if(!best||best.dt>=1.3)return false;
+    route={a:best.a,b:best.b,path:best.path,old:null,oldT:-9,rt:t};routeT=t;return true;
   }
   // the best way between two places on the ground: try the few highest satellites above each end, take the shortest
   // route over the links of the moment, and measure it the whole way (up, across, down) against the direct arc
@@ -157,8 +156,9 @@ function globeSim(){
   function reroute(t){const bp=bestPath(route.a.v,route.b.v);if(!bp)return;
     if(bp.dt>1.6&&t-routeT<6){routeT=t-6;return;}
     if(bp.path.join()!==route.path.join()){route.old=route.path;route.oldT=t;route.path=bp.path;}}
-  // on to the other job: from a route to a localisation and back
-  function next(t){if(mode==='loc'){mode='route';loc=null;pickRoute(t);}else{route=null;if(pickLoc(t))mode='loc';else pickRoute(t);}}
+  // what comes next: routes and localisations take turns, but if one finds nothing in view it is the other's turn again.
+  // A still globe only shows routes
+  function next(t){const wasRoute=route;route=loc=null;if(STILL)pickRoute(t);else if(wasRoute)pickLoc(t)||pickRoute(t);else pickRoute(t)||pickLoc(t);}
   // the camera: a slow turn, plus the drag and the mouse
   function turn(dt,t){hx+=(hxT-hx)*Math.min(1,dt*2.5);hy+=(hyT-hy)*Math.min(1,dt*2.5);cam.yaw=-.35+t*.05+extraYaw+hx*.22;cam.pitch+=(pitchT+hy*.1-cam.pitch)*Math.min(1,dt*5);}
   return {
@@ -166,13 +166,13 @@ function globeSim(){
     hover(x,y){hxT=x;hyT=y;},
     drag(dx,dy){extraYaw+=dx*.008;pitchT=Math.max(-.3,Math.min(1.1,pitchT+dy*.005));},
     // a still globe was dragged: point the camera there, and once an end of the route is out of sight show a route that is in view
-    // (picked as of the start, so it is fully drawn)
-    turned(t){turn(1,t);if(!route||!routeSight())pickRoute(0);},
+    // (picked as of the start, so its data is on the way)
+    turned(t){turn(1,t);if(!route||!routeSight())next(0);},
     step(dt,t){turn(dt,t);sp=sats.map(s=>orbit(s.u0+NM*t,s.Om));links=linkNow();if(route&&t-route.rt>.5){route.rt=t;reroute(t);}
-      if(mode==='route'&&!route)pickRoute(t);
-      else{const [t0,len,seen]=mode==='loc'?[loc.t0,LOCD,sight(loc.v)]:[routeT,6.5,routeSight()];
-        if(!seen||t-t0>len)next(t);
-        if(!seen){cut=true;if(!route&&!loc)next(t);}}},   // ended early, behind the globe: go on at once, with a localisation if there is no route
+      // a job goes on until its time is over, or until a place it needs is behind the globe (or there is none yet)
+      const [seen,over]=route?[routeSight(),t-routeT>6.5]:loc?[sight(loc.v),t-loc.t0>LOCD]:[0,true];
+      if(!seen)cut=true;
+      if(!seen||over)next(t);},
     draw(ctx,w,h,t){
       const fg=PAL.fg,acc=PAL.acc,acc2=PAL.acc2,R=cam.s;
       if(cut){STEPS.delete(ctx.canvas);cut=false;}   // the caption must not go on telling about what was cut off
@@ -202,10 +202,10 @@ function globeSim(){
         for(let j=1;j<=6;j++){const qq=P(cam,...orbit(u-j*.03,s.Om));if(occl(qq))break;ctx.strokeStyle=C(fg,.35*(1-j/7));ctx.beginPath();ctx.moveTo(pv.x,pv.y);ctx.lineTo(qq.x,qq.y);ctx.stroke();pv=qq;}
         ctx.fillStyle=C(fg,q.z>0?.55:1);ctx.fillRect(q.x-1.6,q.y-1.6,3.2,3.2);});
       // cities
-      for(const c of cities){const q=P(cam,...c.v);if(q.z>=0)continue;ctx.fillStyle=C(fg,.75);ctx.beginPath();ctx.arc(q.x,q.y,1.8,0,Math.PI*2);ctx.fill();}
+      for(const c of cities){if(!sight(c.v))continue;const q=P(cam,...c.v);ctx.fillStyle=C(fg,.75);ctx.beginPath();ctx.arc(q.x,q.y,1.8,0,Math.PI*2);ctx.fill();}
       // routed data
       if(route){
-        const age=t-routeT,fade=Math.min(1,age*2,(6.5-age)*2,routeSight());
+        const age=t-routeT,fade=STILL?1:Math.min(1,age*2,(6.5-age)*2,routeSight());
         const pts=[P(cam,...route.a.v),...route.path.map(i=>sq[i]),P(cam,...route.b.v)],oa=1-(t-route.oldT)/.9;
         if(route.old&&oa>0){const po=[pts[0],...route.old.map(i=>sq[i]),pts[pts.length-1]];ctx.lineWidth=1.6;ctx.beginPath();po.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.strokeStyle=C(acc,.5*oa*fade);ctx.stroke();ctx.lineWidth=1;}
         for(const [lw,al] of [[5,.16],[1.6,.95]]){ctx.lineWidth=lw;ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.strokeStyle=C(acc,al*fade);ctx.stroke();}
@@ -247,8 +247,8 @@ function globeSim(){
       }
       // which of the two jobs is running
       ctx.font='700 11px Manrope, sans-serif';ctx.textAlign='right';
-      if(w<500){ctx.fillStyle=C(PAL.accInk,1);htext(ctx,mode==='loc'?'localize':'communicate',w-20,28);}
-      else{ctx.fillStyle=mode==='loc'?C(PAL.accInk,1):C(fg,.3);htext(ctx,'localize',w-20,28);const wl=ctx.measureText('localize').width;ctx.fillStyle=mode==='route'?C(PAL.accInk,1):C(fg,.3);htext(ctx,'communicate',w-20-wl-16,28);}
+      if(w<500){ctx.fillStyle=C(PAL.accInk,1);htext(ctx,loc?'localize':'communicate',w-20,28);}
+      else{ctx.fillStyle=loc?C(PAL.accInk,1):C(fg,.3);htext(ctx,'localize',w-20,28);const wl=ctx.measureText('localize').width;ctx.fillStyle=loc?C(fg,.3):C(PAL.accInk,1);htext(ctx,'communicate',w-20-wl-16,28);}
       ctx.textAlign='left';
     }
   };

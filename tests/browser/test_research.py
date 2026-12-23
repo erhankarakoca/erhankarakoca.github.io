@@ -48,13 +48,14 @@ STEPPED = SEEDED + """(() => { let now = 0, q = []; performance.now = () => now;
 # after RECORD: every text ever drawn, by colour (without its opacity)
 COLOURED = """(() => { window.__said = {}; __on('fillText', function (id, s) { const m = this.fillStyle.match(/^rgba\\((\\d+), (\\d+), (\\d+)/),
     c = m ? '#' + m.slice(1).map((v) => (+v).toString(16).padStart(2, '0')).join('') : this.fillStyle; (__said[c] = __said[c] || {})[s] = 1; }); })();"""
-# after RECORD: the points that the globe scene's last draw uses, with the text and its opacity for a text. Only what is drawn on the
-# finished globe (big circles are the globe itself, the land comes before the last of them), and without the small dots (radius 1.8)
-# that mark all the cities in view, route or not.
-PLACED = """(() => { window.__at = []; const put = (id, ...a) => { if (id === 'sN') __at.push(a); };
-  __on('clearRect', (id) => { if (id === 'sN') __at = []; }); __on('moveTo', put); __on('lineTo', put);
-  __on('arc', (id, x, y, r) => { if (id === 'sN' && r > 50) __at = []; else if (r !== 1.8) put(id, x, y); });
-  __on('fillText', function (id, s, x, y) { const m = /^rgba.*, ([\\d.e-]+)\\)$/.exec(this.fillStyle); put(id, x, y, s, m ? +m[1] : 1); }); })();"""
+# after RECORD: what the globe scene's last draw put where: [kind, x, y], for a text also the text and its opacity. The small dots
+# (radius 1.8) mark all the cities in view, route or not. Only what is drawn on the finished globe counts: big circles are the globe
+# itself, and the land comes before the last of them.
+PLACED = """(() => { window.__at = []; const put = (kind) => (id, x, y) => { if (id === 'sN') __at.push([kind, x, y]); };
+  __on('clearRect', (id) => { if (id === 'sN') __at = []; }); __on('moveTo', put('line')); __on('lineTo', put('line'));
+  __on('arc', (id, x, y, r) => { if (id === 'sN' && r > 50) __at = []; else put(r === 1.8 ? 'dot' : 'circle')(id, x, y); });
+  __on('fillText', function (id, s, x, y) { const m = /^rgba.*, ([\\d.e-]+)\\)$/.exec(this.fillStyle);
+    if (id === 'sN') __at.push(['text', x, y, s, m ? +m[1] : 1]); }); })();"""
 
 
 def show(page, scene):
@@ -135,27 +136,34 @@ class Globe:
         return X * math.cos(yaw) - z * math.sin(yaw), y, X * math.sin(yaw) + z * math.cos(yaw)
 
     def drawn(self, v):
-        """What the last draw put at a place: 'mark' (its dot and rings, or the end of a line), 'cone' (its foot), 'label'."""
+        """What the last draw put at a place: 'dot' (a city's), 'mark' (a job's dot and rings, or the end of a line), 'cone' (its foot), 'label'."""
         x, y, _ = self.where(v)
 
-        def has(dx, dy, text=False):
-            return any(abs(p[0] - x - dx) < .001 and abs(p[1] - y - dy) < .001 and (len(p) > 2) == text for p in self.at)
-        return {k for k, there in {"mark": has(0, 0), "cone": has(-8, 3) and has(8, 3),
-                                   "label": has(8, -8, True) or has(10, -10, True)}.items() if there}
+        def has(dx, dy, *kinds):
+            return any(p[0] in kinds and abs(p[1] - x - dx) < .001 and abs(p[2] - y - dy) < .001 for p in self.at)
+        return {k for k, there in {"dot": has(0, 0, "dot"), "mark": has(0, 0, "circle", "line"),
+                                   "cone": has(-8, 3, "line") and has(8, 3, "line"),
+                                   "label": has(8, -8, "text") or has(10, -10, "text")}.items() if there}
 
     def texts(self):
         """The texts of the last draw, with their opacity."""
-        return {p[2]: p[3] for p in self.at if len(p) > 2}
+        return {p[3]: p[4] for p in self.at if p[0] == "text"}
+
+    def terminal(self):
+        """Where the user terminal is on the canvas, or None."""
+        return next(((p[1] - 10, p[2] + 10) for p in self.at if p[3:4] in (["user terminal"], ["terminal located"])), None)
 
     def route(self):
         """The two cities that the caption tells about, or None."""
         said = next((s for s in self.texts() if " → " in s), None)
         return said and tuple(said.split("   ·   ")[0].split(" → "))
 
-    def check_route(self):
-        """No city behind the globe is drawn as an end of a route, and the caption tells about two cities in view."""
+    def check_cities(self):
+        """Nothing is drawn at a city behind the globe, not even its dot, and the caption tells about two cities in view."""
         for name, v in CITIES.items():
-            if not self.where(v)[2]:
+            if self.where(v)[2]:
+                assert "dot" in self.drawn(v), name
+            else:
                 assert self.drawn(v) == set(), f"{name} is behind the globe at {self.t:.2f} s, turned by {self.turned:.2f}"
         for name in self.route() or ():
             assert self.where(CITIES[name])[2], f"the caption tells about {name}, which is behind the globe"
@@ -247,18 +255,18 @@ def test_route_ends_at_the_horizon(base_url_empty, open_page, scheme):
     globe = Globe(page)
     globe.run(60)
     for name in globe.route():
-        assert globe.drawn(CITIES[name]) == {"mark", "cone", "label"}
+        assert globe.drawn(CITIES[name]) == {"dot", "mark", "cone", "label"}
     shown = set()
     for _ in range(130):   # a little over one turn
         globe.run(1, turn=.05)
-        globe.check_route()
+        globe.check_cities()
         shown.add(globe.route())
     assert len(shown - {None}) > 1
     # it goes on with something in view
     globe.run(60)
     texts = globe.texts()
     assert globe.route() or texts.get("user terminal", 0) > .9, texts
-    globe.check_route()
+    globe.check_cities()
     assert page.errors == []
 
 
@@ -287,21 +295,37 @@ def test_terminal_ends_at_the_horizon(base_url_empty, open_page, scheme, start):
         globe.run(30)
         assert globe.t < 10
     globe.run(60)
-    x, y = next(p[:2] for p in globe.at if p[2:3] == ["user terminal"])
-    terminal = globe.place_at(x - 10, y + 10)
+    terminal = globe.place_at(*globe.terminal())
     assert globe.drawn(terminal) == {"mark", "label"}
-    behind = 0
+    behind = empty = 0
     for _ in range(70):
         globe.run(1, turn=.05)
-        globe.check_route()
+        globe.check_cities()
         if not globe.where(terminal)[2]:
             behind += 1
             assert globe.drawn(terminal) == set(), f"{globe.t:.2f} s, turned by {globe.turned:.2f}"
         texts = globe.texts()
         located = any("terminal transmits" in s for s in texts)   # the step row, for this terminal or a later one
-        assert located == ("user terminal" in texts or "terminal located" in texts)
-        assert located or globe.route(), f"nothing is shown at {globe.t:.2f} s, turned by {globe.turned:.2f}"
+        assert located == (globe.terminal() is not None)
+        empty = 0 if located or globe.route() else empty + 1   # while it turns, a frame can pass before something in view is found
+        assert empty < 5, f"nothing is shown at {globe.t:.2f} s, turned by {globe.turned:.2f}"
     assert behind > 10
+    assert page.errors == []
+
+
+def test_terminal_follows_when_no_route_is_in_view(base_url_empty, open_page):
+    # turned by 4.2, the first terminal ends by its time (8.5 s) while no two cities in view make a route
+    page = open_page(base_url_empty + "/research/", init_script=RECORD + PLACED + STEPPED)
+    globe = Globe(page)
+    globe.run(1, turn=4.2)
+    globe.run(479)
+    first = globe.place_at(*globe.terminal())
+    for _ in range(60):   # from 8 s to 9 s
+        globe.run(1)
+        assert globe.terminal(), f"nothing is shown at {globe.t:.2f} s"
+    globe.run(30)
+    assert globe.texts()["user terminal"] == .95
+    assert math.dist(globe.place_at(*globe.terminal()), first) > .01
     assert page.errors == []
 
 
@@ -405,12 +429,33 @@ def test_reduced_motion_route_follows_the_globe(base_url_empty, open_page):
     for _ in range(9):
         texts, route = globe.texts(), globe.route()
         assert [texts[name] for name in route] == [.95, .95]   # their names on the globe, not faded
-        assert globe.drawn(CITIES[route[0]]) == {"mark", "cone", "label"}
-        globe.check_route()
+        assert globe.drawn(CITIES[route[0]]) == {"dot", "mark", "cone", "label"}
+        globe.check_cities()
         seen.add(route)
         drag(page, "sN", 87, 0)   # 9 x 87 px is one turn
         globe.turned, globe.at = globe.turned + 87 * .008, page.evaluate("__at")
     assert len(seen) > 5
+    assert page.errors == []
+
+
+def test_reduced_motion_never_shows_a_terminal(base_url_empty, open_page):
+    # the globe scene run by hand as a still picture is, from start angles all the way round: a route may end in the unseen first 2 s,
+    # or none may be in view. Then it is dragged. RECORD keeps the texts that can be seen.
+    page = open_still(open_page, base_url_empty)
+    pictures = page.evaluate("""() => { const c = document.createElement('canvas'), x = c.getContext('2d'), out = [];
+      c.id = 'probe'; c.width = 1068; c.height = 428; window.fetch = () => new Promise(() => {});
+      const texts = (sim, t) => { x.clearRect(0, 0, 1068, 428); sim.draw(x, 1068, 428, t); return __text.probe; };
+      for (let k = 0; k < 126; k++) { let n = 1, t = 0; Math.random = () => (n = n * 16807 % 2147483647) / 2147483647;
+        const sim = globeSim(); sim.resize(1068, 428); sim.drag(k * .05 / .008, 0); while (t < STILL_T) { t += 1 / 60; sim.step(1 / 60, t); }
+        out.push([k, 'first', texts(sim, t)]); sim.drag(100, 0); sim.turned(t); out.push([k, 'dragged', texts(sim, t)]); }
+      return out; }""")
+    routes = 0
+    for k, when, texts in pictures:
+        assert not any("terminal" in s for s in texts), (k, when, texts)
+        for said in (s for s in texts if " → " in s):
+            routes += 1
+            assert set(said.split("   ·   ")[0].split(" → ")) <= set(texts), (k, when, texts)
+    assert routes > 126
     assert page.errors == []
 
 
