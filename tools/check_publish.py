@@ -4,6 +4,8 @@
 
 Uses only the standard library.
 """
+from __future__ import annotations
+
 import re
 import sys
 from pathlib import Path

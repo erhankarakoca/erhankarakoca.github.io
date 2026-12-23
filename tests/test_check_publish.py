@@ -2,6 +2,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from tools import check_publish as cpub
 
 REPO = Path(__file__).resolve().parent.parent
@@ -43,3 +45,14 @@ def test_cli_exit_codes(tmp_path):
     assert bad.returncode == 1 and "About still has placeholders" in bad.stdout
     about(tmp_path, "<p>ok</p>")
     assert subprocess.run([sys.executable, script, str(tmp_path)]).returncode == 0
+
+
+@pytest.mark.skipif(not Path("/usr/bin/python3").exists(), reason="no system Python")
+def test_check_scripts_run_with_the_system_python(tmp_path):
+    """The README and the workflow run both checks with a plain python3, which may be 3.9."""
+    (tmp_path / "about").mkdir()
+    (tmp_path / "about" / "index.html").write_text("<p>done</p>\n")
+    for script in ("check_photos.py", "check_publish.py"):
+        result = subprocess.run(["/usr/bin/python3", str(REPO / "tools" / script), str(tmp_path)],
+                                capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr

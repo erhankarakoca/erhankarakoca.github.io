@@ -1,0 +1,23 @@
+#!/bin/sh
+# Stops a commit that would put a picture with a location (or a file check_photos.py
+# cannot vouch for) into the repository. Switch it on once per clone:
+#
+#     git config core.hooksPath tools/hooks
+#
+# It checks what is staged, which can differ from the file on disk.
+set -e
+
+checker="$(git rev-parse --show-toplevel)/tools/check_photos.py"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/staged"
+
+# the added and changed files, NUL-separated so that any file name works
+git diff --cached --name-only --no-renames --diff-filter=d -z > "$tmp/names"
+git checkout-index -z --stdin --prefix="$tmp/staged/" < "$tmp/names"
+
+cd "$tmp/staged"
+if ! python3 "$checker" . >&2; then
+    echo "Commit stopped. Replace or remove the files listed above, then 'git add' again." >&2
+    exit 1
+fi
