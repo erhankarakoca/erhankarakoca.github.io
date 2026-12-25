@@ -150,6 +150,17 @@ def soup(site: Path, url_path: str) -> BeautifulSoup:
     return BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
 
 
+def contrast(ink, ground) -> float:
+    """The WCAG contrast of a text colour (r, g, b, and opacity if it has one) on a ground colour (r, g, b), 1 to 21."""
+    opacity = ink[3] if len(ink) > 3 else 1
+
+    def light(colour):
+        parts = [v / 255 / 12.92 if v <= 10.31475 else ((v / 255 + .055) / 1.055) ** 2.4 for v in colour]
+        return .2126 * parts[0] + .7152 * parts[1] + .0722 * parts[2]
+    low, high = sorted((light([i * opacity + g * (1 - opacity) for i, g in zip(ink, ground)]), light(ground)))
+    return (high + .05) / (low + .05)
+
+
 class _Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass

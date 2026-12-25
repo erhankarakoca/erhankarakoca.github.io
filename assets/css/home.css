@@ -40,8 +40,13 @@ body{background:var(--bg)}
 .jback.on{visibility:visible;opacity:1;transform:none;transition-delay:0s}
 @media (hover:hover){.jback:hover{border-color:var(--acc);color:var(--acc-ink);box-shadow:0 0 22px -4px var(--acc)}}  /* a phone would keep it after a tap */
 
-/* light theme: the day sky behind the scene, the same colours the scene's day pass paints */
-html[data-theme=light] .hero{background:radial-gradient(80% 75% at 72% 48%,#ffffff 0%,rgba(255,255,255,0) 70%),linear-gradient(180deg,#e9f0f8 0%,#dfe8f3 55%,#f6efe2 100%)}
+/* light theme: the day sky behind the scene. The scene paints the same sky and reads its colours from here (makeDay in home.js) */
+html[data-theme=light]{--sky-top:#dce7f1;--sky-mid:#ecf1f5}
+/* Safari on the iPhone fills the strip behind the clock with the page's background colour: that is the top of the sky, and the paper lies over it as a picture */
+@media screen{html[data-theme=light] body{background:linear-gradient(var(--bg),var(--bg)) var(--sky-top)}}
+/* the amber of small text, a little deeper than elsewhere: 4.5:1 on this sky, and on phones with the Earth fading out behind it */
+html[data-theme=light] .hero .kicker{color:#8f5306}
+html[data-theme=light] .hero{background:radial-gradient(80% 75% at 72% 48%,#fff 0%,rgba(255,255,255,0) 70%),linear-gradient(180deg,var(--sky-top) 0%,var(--sky-mid) 55%,var(--bg) 100%)}
 html[data-theme=light] .jback{background:rgba(255,255,255,.62);border-color:rgba(18,24,47,.22)}
 /* the flat scene (shown when 3D is not available) is turned into day by inverting it */
 html[data-theme=light] #hero{filter:invert(1) hue-rotate(180deg)}

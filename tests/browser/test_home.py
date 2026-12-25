@@ -1,13 +1,15 @@
-"""Home: the globe and the dive to the I/Q helices in both themes, and the flat fallback.
+"""Home: the globe and the dive to the I/Q helices in both themes, the light theme's Earth and sky, and the flat fallback.
 
 Chromium draws WebGL in software here, so a live frame takes about a tenth of a second. The tests reach a moment of the
 animation with the page's own hooks (__dive, __shot) and wait for conditions, not for fixed times.
 """
+import io
 import re
 
 import pytest
+from PIL import Image
 
-from tests.conftest import soup
+from tests.conftest import contrast, soup
 
 READY = "() => window.__sim && window.__sim.gl && G3.land"
 # frames are slow when the whole suite runs at once, so waits for something that should come soon are long
@@ -24,6 +26,20 @@ COLOURS = """(id) => { const c = document.createElement('canvas'); c.width = c.h
   x.drawImage(document.getElementById(id), 0, 0, 64, 64); const d = x.getImageData(0, 0, 64, 64).data, s = new Set();
   for (let i = 0; i < d.length; i += 4) s.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return s.size; }"""
 SHOWN = "(id) => getComputedStyle(document.getElementById(id)).visibility === 'visible'"
+# what the Earth shows by day, as shares of all its pixels (the sky is lighter than the Earth, but for snow and ice)
+GROUND = """() => { const g = document.getElementById('gl'), c = document.createElement('canvas'); c.width = 320; c.height = 320 * g.height / g.width | 0; const x = c.getContext('2d');
+  x.drawImage(g, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height).data, n = { sea: 0, sand: 0, green: 0, amber: 0 }; let all = 0;
+  for (let i = 0; i < d.length; i += 4) { const [r, g, b] = [d[i], d[i + 1], d[i + 2]]; if (.2126 * r + .7152 * g + .0722 * b > 200) continue; all++;
+    if (b > r + 30 && b > g + 15) n.sea++; else if (r > 225 && g > 100 && g < 190 && b < 110) n.amber++; else if (r > 190 && r > g + 20 && g > b + 20) n.sand++; else if (g > b + 25 && r < 190) n.green++; }
+  for (const k in n) n[k] = +(n[k] / all).toFixed(3); return n; }"""
+# the pictures and drawing buffers that the page holds on the graphics card, in megabytes: __mb()
+MEMORY = """(() => { const P = WebGL2RenderingContext.prototype, held = new Map(), at = {}; let unit = 33984, rb = null;
+  const on = (k, f) => { const g = P[k]; P[k] = function (...a) { const r = g.apply(this, a); f(...a); return r; }; };
+  const size = (w, h, levels = 1) => { let s = 0; for (let i = 0; i < levels; i++) s += Math.max(1, w >> i) * Math.max(1, h >> i) * 4; return s; };
+  on('activeTexture', (u) => { unit = u; }); on('bindTexture', (t, x) => { if (t === 3553) at[unit] = x; }); on('bindRenderbuffer', (t, x) => { rb = x; });
+  on('texStorage2D', (t, levels, f, w, h) => { if (t === 3553) held.set(at[unit], size(w, h, levels)); }); on('deleteTexture', (x) => held.delete(x));
+  on('renderbufferStorage', (t, f, w, h) => held.set(rb, size(w, h))); on('renderbufferStorageMultisample', (t, n, f, w, h) => held.set(rb, n * size(w, h)));
+  on('deleteRenderbuffer', (x) => held.delete(x)); window.__mb = () => [...held.values()].reduce((a, b) => a + b, 0) / 2 ** 20; })();"""
 # run 4 s, click right of the text, run to the first time given; with a second time, go back up then and run to that one
 DIVE = """(times) => { const r = document.getElementById('hero').getBoundingClientRect();
   const o = window.__dive(4, r.width * .75, r.height * .5, ...times); return { ok: o.ok, ok2: o.ok2, stage: o.dbg.stage }; }"""
@@ -33,6 +49,11 @@ def open_home(open_page, base, **kw):
     page = open_page(base + "/", **kw)
     page.wait_for_function(READY, timeout=60000)
     return page
+
+
+def wait_terrain(page):
+    """The light theme's terrain is there, and has faded in."""
+    page.wait_for_function("window.__sim.dbg().g.terrain === 1", timeout=60000)
 
 
 def wait_button(page, label):
@@ -175,18 +196,141 @@ def test_the_button_leaves_the_focus_where_the_visitor_took_it(base_url_empty, o
 
 @pytest.mark.parametrize("scheme", ["dark", "light"])
 def test_the_pictures_of_the_dissolve_are_let_go(base_url_empty, open_page, scheme):
-    # they take 100 MB and more of graphics memory; how many buffers the page holds says whether they are still there
-    page = open_home(open_page, base_url_empty, width=760, height=640, color_scheme=scheme, init_script="""(() => { const P = WebGL2RenderingContext.prototype;
-      window.__held = 0; for (const [name, by] of [['createRenderbuffer', 1], ['deleteRenderbuffer', -1]]) { const f = P[name]; P[name] = function (...a) { window.__held += by; return f.apply(this, a); }; } })();""")
+    page = open_home(open_page, base_url_empty, width=760, height=640, color_scheme=scheme, init_script=MEMORY)
+    if scheme == "light":
+        wait_terrain(page)
     advance(page, .1)
-    before = page.evaluate("window.__held")
+    before, canvas = page.evaluate("[window.__mb(), document.getElementById('gl').width * document.getElementById('gl').height * 4 / 2 ** 20]")
     for start, end in (("window.__sim.click(...[%f, %f])" % tuple(centre(page)), "helix"), ("window.__sim.back()", "globe")):
         assert page.evaluate(start)
         advance(page, 3.1 if end == "helix" else 1.5)
-        assert page.evaluate("window.__held") > before
+        # two plain copies of the canvas, not the large multisampled kind: those made each dissolve start with a pause
+        assert page.evaluate("window.__mb()") == pytest.approx(before + 2 * canvas)
         advance(page, 2.6)
         assert stage(page) == end
-        assert page.evaluate("window.__held") == before
+        assert page.evaluate("window.__mb()") == before
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_the_first_click_prepares_the_dissolve_unseen(base_url_empty, open_page, scheme):
+    # a frame of the dissolve is drawn at the click, so that its shaders are ready in time; it shows the globe alone, as the next frame does
+    page = open_home(open_page, base_url_empty, width=760, height=640, color_scheme=scheme, init_script="""(() => { const P = WebGL2RenderingContext.prototype, f = P.linkProgram;
+      window.__programs = 0; P.linkProgram = function (...a) { __programs++; return f.apply(this, a); }; })();""")
+    if scheme == "light":
+        wait_terrain(page)
+    assert page.evaluate("""([x, y]) => { const shot = () => document.getElementById('gl').toDataURL(), had = __programs; __sim.click(x, y); const at = shot(); __sim.render(0); return [__programs > had, at === shot()]; }""", centre(page)) == [True, True]
+    ready = page.evaluate("__programs")
+    advance(page, 3.1)
+    assert stage(page) == "in" and page.evaluate("__programs") == ready
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("width,widest,size", [(1280, None, 4096), (402, None, 2048), (1280, 2048, 2048)])
+def test_terrain_loads_only_by_day(base_url_empty, open_page, width, widest, size):
+    page = open_page(base_url_empty + "/404.html", width=width, height=730, init_script=MEMORY + (f"""(() => {{ const P = WebGL2RenderingContext.prototype, f = P.getParameter;
+      P.getParameter = function (k) {{ return k === 3379 ? {widest} : f.call(this, k); }}; }})();""" if widest else ""))   # MAX_TEXTURE_SIZE: what the graphics card takes
+    asked = []
+    page.on("request", lambda r: asked.append(r.url.rsplit("/", 1)[1]) if "/img/earth/" in r.url else None)
+    page.goto(base_url_empty + "/")
+    page.wait_for_function(READY, timeout=60000)
+    page.wait_for_timeout(500)
+    assert asked == [] and page.evaluate("G3.day") is None   # nothing of the day at night
+    night = page.evaluate("window.__mb()")
+    page.click("#themeBtn")
+    wait_terrain(page)
+    assert sorted(asked) == [f"data-{size}.webp", f"land-{size}.webp"]
+    day = page.evaluate("window.__mb()")
+    # the two files with their smaller copies, and one copy of the canvas
+    canvas = page.evaluate("document.getElementById('gl').width * document.getElementById('gl').height * 4 / 2 ** 20")
+    assert day - night == pytest.approx(2 * size * size / 2 * 4 * 4 / 3 / 2 ** 20 + canvas, rel=.01)
+    page.click("#themeBtn")   # away with all of it when the theme turns dark
+    assert page.evaluate("[window.__mb(), window.__sim.dbg().g.terrain]") == [night, 0]
+    page.click("#themeBtn")   # and back, without asking for the files again
+    wait_terrain(page)
+    assert len(asked) == 2 and page.evaluate("window.__mb()") == day
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("answer", ["right", "none", "broken"])
+def test_the_earth_with_and_without_its_terrain(base_url_empty, open_page, answer):
+    page = open_page(base_url_empty + "/404.html", color_scheme="light", reduced_motion=True)
+    if answer != "right":
+        page.route("**/img/earth/data-*", lambda r: r.abort() if answer == "none" else r.fulfill(body=b"not a picture", content_type="image/webp"))
+    page.goto(base_url_empty + "/")
+    page.wait_for_function(READY, timeout=60000)
+    if answer == "right":
+        wait_terrain(page)
+    else:
+        page.wait_for_timeout(1000)
+        assert page.evaluate("window.__sim.dbg().g.terrain") == 0
+    seen = page.evaluate(GROUND)
+    # a deep sea and green land in any case, and Türkiye in amber; sand only on the terrain. One missing file is enough for the plain Earth
+    assert seen["sea"] > .25 and seen["green"] > .15 and seen["amber"] > .001, seen
+    assert (seen["sand"] > .05) == (answer == "right"), seen
+    page.click(".jback")
+    assert stage(page) == "helix" and page.evaluate(COLOURS, "gl") > 100
+    assert [e for e in page.errors if "Failed to load resource" not in e] == []
+
+
+@pytest.mark.parametrize("width,height", [(1280, 900), (402, 730)])
+def test_text_reads_well_on_the_day_sky(base_url_empty, open_page, width, height):
+    page = open_home(open_page, base_url_empty, width=width, height=height, color_scheme="light", reduced_motion=True)
+    wait_terrain(page)
+    page.evaluate("document.fonts.ready.then(() => 1)")
+    texts = page.evaluate("""() => ['.kicker', '.intro h1', '.intro p', 'nav .links a:not(.on)', '.cta a:not(.main)'].map((s) => { const e = document.querySelector(s), g = document.createRange();
+      g.selectNodeContents(e); const r = g.getBoundingClientRect(); return [s, getComputedStyle(e).color.match(/[\\d.]+/g).map(Number), [r.left, r.top, r.right, r.bottom]]; })""")
+    page.add_style_tag(content=".hero .wrap *{visibility:hidden!important}")
+    behind = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+    for name, color, box in texts:
+        pixels = behind.crop([round(v) for v in box])
+        worst = min(contrast(color, under) for _n, under in pixels.getcolors(1 << 24))   # the satellites, the Earth and its fading edge count too
+        assert worst >= 4.5, (name, worst)
+
+
+def test_one_sky_for_the_page_and_the_scene(base_url_empty, open_page):
+    page = open_home(open_page, base_url_empty, color_scheme="light", reduced_motion=True)
+    wait_terrain(page)
+    page.add_style_tag(content=".hero .wrap *{visibility:hidden!important}")
+    shot = lambda: Image.open(io.BytesIO(page.screenshot(full_page=True))).convert("RGB")
+    with_scene = shot()
+    page.add_style_tag(content="#gl{visibility:hidden!important}")
+    without = shot()
+    # where the scene is fully there and shows only sky. The top is the lighter blue, the bottom the page's own colour
+    for at in ((1270, 4), (1270, 300), (1270, 600), (900, 20), (1270, 890)):
+        assert max(abs(a - b) for a, b in zip(with_scene.getpixel(at), without.getpixel(at))) <= 2, at
+    # iPhones fill the strip behind the clock with the page's background colour: the top of the sky. The page itself stays paper
+    assert page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(220, 231, 241)"
+    assert without.getpixel((4, without.height - 4)) == (246, 243, 236)
+    page.evaluate("document.getElementById('themeBtn').click()")
+    assert page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(7, 11, 26)"
+
+
+def test_night_is_the_same_after_a_look_at_the_day(base_url_empty, open_page):
+    page = open_home(open_page, base_url_empty, reduced_motion=True)
+    frame = "document.getElementById('gl').toDataURL()"
+    for go in (lambda: None, lambda: page.click(".jback")):   # the globe, then the signal view
+        go()
+        night = page.evaluate(frame)
+        page.click("#themeBtn")
+        day = page.evaluate(frame)
+        assert day != night
+        page.click("#themeBtn")
+        assert page.evaluate(frame) == night
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_a_lost_graphics_context_comes_back(base_url_empty, open_page, scheme):
+    page = open_home(open_page, base_url_empty, width=760, height=640, color_scheme=scheme)
+    if scheme == "light":
+        wait_terrain(page)
+    page.evaluate("""() => { const x = window.__lose = document.getElementById('gl').getContext('webgl2').getExtension('WEBGL_lose_context'); x.loseContext(); }""")
+    page.wait_for_timeout(300)
+    page.evaluate("window.__lose.restoreContext()")
+    page.wait_for_function(f"() => !document.getElementById('gl').getContext('webgl2').isContextLost() && ({COLOURS})('gl') > 100", timeout=WAIT)
+    if scheme == "light":   # with its terrain
+        page.wait_for_function(f"() => {{ const n = ({GROUND})(); return n.sea > .2 && n.sand > .05 && n.green > .1; }}", timeout=WAIT)
     assert page.errors == []
 
 

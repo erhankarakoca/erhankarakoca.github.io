@@ -1,6 +1,7 @@
 /* Home: a 3D globe whose satellites locate a point on Earth; a click dives down to it, where the signals become the I/Q helices.
    journeySim runs the globe (globeSim) and the helices (helixSim); skySim is the flat scene shown when 3D is not available.
-   The start-up code is at the end. Three.js comes from three-loader.js, the theme switch from theme.js. No text in the scenes. */
+   The start-up code is at the end. Three.js comes from three-loader.js, the theme switch from theme.js, the map of land and the light theme's
+   Earth from earth.js. No text in the scenes. */
 const BG=[7,11,26],TAU=Math.PI*2;
 // one palette (Amber). The light theme swaps in a fresh object, so every scene recolours itself on its next frame.
 let PAL={fg:[236,232,222],acc:[255,181,71],acc2:[255,96,146]};
@@ -193,20 +194,6 @@ function skySim(){
   return {resize,step,draw,still:11.2};
 }
 
-// the day pass. L: the light added over the night sky at this pixel (the same glow G3.background draws); its strength a
-// sets how much ink, its hue the ink's colour (a deeper shade; near-white light becomes navy ink). The day sky matches the
-// light theme's CSS behind the hero.
-const DAYFS=`uniform sampler2D tN;uniform vec2 uRes;
-void main(){vec2 uv=gl_FragCoord.xy/uRes;vec3 N=texture2D(tN,uv).rgb;
-  float d=clamp(length((gl_FragCoord.xy-vec2(.72,.52)*uRes)/(vec2(.8,.75)*uRes))/.7,0.,1.);
-  vec3 L=max(N-mix(vec3(14.,22.,51.),vec3(7.,11.,26.),d)/255.,0.);
-  float a=max(L.r,max(L.g,L.b));vec3 h=L/max(a,1e-4);
-  float sat=max(h.r,max(h.g,h.b))-min(h.r,min(h.g,h.b));
-  vec3 ink=mix(vec3(36.,48.,79.)/255.,pow(h,vec3(1.6))*.85,smoothstep(.12,.45,sat));
-  float k=clamp(a*1.3,0.,1.);
-  vec3 sky=uv.y>.45?mix(vec3(223.,232.,243.),vec3(233.,240.,248.),(uv.y-.45)/.55)/255.:mix(vec3(246.,239.,226.),vec3(223.,232.,243.),uv.y/.45)/255.;
-  sky=mix(vec3(1.),sky,d);
-  gl_FragColor=vec4(mix(sky,ink,k),1.);}`;
 /* ===================== 3D helpers (Three.js is loaded by three-loader.js) ===================== */
 // One renderer is shared by the globe and the helices; each owns a scene and gives it back when it is taken down (dispose).
 // Colours are used exactly as given (no colour management), so the 3D scenes match the 2D ones; glows add up like light.
@@ -217,15 +204,10 @@ const V={add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub:(a,b)=>[a[0]-b[0],a[1]-b
 const G3={r:null,pr:1,
   renderer(){if(!this.r){THREE.ColorManagement.enabled=false;
       this.r=new THREE.WebGLRenderer({canvas:document.getElementById('gl'),antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});
-      this.r.outputColorSpace=THREE.LinearSRGBColorSpace;this.r.setClearColor(new THREE.Color(BG[0]/255,BG[1]/255,BG[2]/255),1);
-      // light theme: draw the frame as usual into a buffer, then paint it as ink on a day sky (see DAYFS)
-      {const r=this.r,base=r.render.bind(r),T=THREE,sz=new T.Vector2();let rt=null;
-        const pm=new T.ShaderMaterial({uniforms:{tN:{value:null},uRes:{value:new T.Vector2(1,1)}},depthTest:false,depthWrite:false,
-          vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:DAYFS});
-        const ps=new T.Scene(),pc=new T.Camera(),pq=new T.Mesh(new T.PlaneGeometry(2,2),pm);pq.frustumCulled=false;ps.add(pq);
-        r.render=(scene,cam)=>{if(r.getRenderTarget()||!DAY()){base(scene,cam);return;}
-          r.getDrawingBufferSize(sz);if(!rt||rt.width!==sz.x||rt.height!==sz.y){if(rt)rt.dispose();rt=new T.WebGLRenderTarget(sz.x,sz.y,{samples:4});}
-          r.setRenderTarget(rt);base(scene,cam);r.setRenderTarget(null);pm.uniforms.tN.value=rt.texture;pm.uniforms.uRes.value.copy(sz);base(ps,pc);};}}return this.r;},
+      this.r.outputColorSpace=THREE.LinearSRGBColorSpace;this.r.setClearColor(new THREE.Color(BG[0]/255,BG[1]/255,BG[2]/255),1);}return this.r;},
+  // copy the canvas, as it has just been drawn, into an image of its size. Three.js (r170) does not choose the texture unit when the image is still
+  // bound to it, and would then copy into whatever another unit holds
+  copy(t){const r=this.r;r.state.activeTexture(r.getContext().TEXTURE0);r.copyFramebufferToTexture(t);},
   size(w,h){const r=this.renderer(),pr=Math.min(devicePixelRatio||1,2);if(r.getPixelRatio()!==pr)r.setPixelRatio(pr);r.setSize(w,h,false);this.pr=pr;},
   // the page's background glow, drawn into the scene so the canvas can be opaque
   background(scene){const m=new THREE.ShaderMaterial({uniforms:{uRes:{value:new THREE.Vector2(1,1)}},depthTest:false,depthWrite:false,
@@ -288,32 +270,58 @@ G3.rib=function(scene,N){const T=THREE,P=new Float32Array(N*12),Q=new Float32Arr
     commit(){g.setDrawRange(0,n*6);for(const [at,k] of [[aP,12],[aQ,12],[aC,16],[aW,4]]){at.clearUpdateRanges();at.addUpdateRange(0,Math.max(1,n*k));at.needsUpdate=true;}}};
   return o;};
 
-// The real coastlines: Natural Earth land (1:110m) from the world-atlas package, decoded from TopoJSON once
-// per page and drawn into an equirectangular mask: red = land, green = Türkiye (from the same package's countries, 1:110m).
-// If the countries file does not arrive, the land is drawn alone and nothing is highlighted. Positions everywhere use
+/* ===================== The light theme's picture ===================== */
+// Every scene is drawn as at night: light added to a night sky. By day that is only the sketch. The Earth is in it as a ball of empty sky, which hides what is
+// behind it. The canvas is copied into an image, and one pass over the whole canvas paints the day from that: the sky, with the colours of the CSS behind the hero
+// (home.css), the Earth in its own colours (earth.js), and the light on top. L: the light at this pixel, without the night sky's own glow (see G3.background);
+// a: its strength; h: its hue. Off the Earth light becomes ink: the stronger the light, the more ink, in a deeper shade of its hue; near-white light becomes
+// navy. The Earth is dark, so on it light stays light: a little brightens the ground, a lot shows in its own colour. There it also throws a faint shadow to the
+// lower right, as the raised coasts do, so that satellites and links are easy to see on sand and snow too.
+const DAYFS=`uniform sampler2D tN;uniform vec2 uRes;uniform vec3 uTop,uMid,uBot,uEye,uAhead;uniform mat3 uTurn;uniform float uE,uPR;varying vec3 vD;${EARTH.glsl}
+vec3 light(vec2 at,float d){return max(texture2D(tN,at/uRes).rgb-mix(vec3(14.,22.,51.),vec3(7.,11.,26.),d)/255.,0.);}
+float most(vec3 c){return max(c.r,max(c.g,c.b));}
+void main(){vec2 at=gl_FragCoord.xy,uv=at/uRes;float d=clamp(length((at-vec2(.72,.52)*uRes)/(vec2(.8,.75)*uRes))/.7,0.,1.);
+  vec3 L=light(at,d);float a=most(L);vec3 h=L/max(a,1e-4);float sat=smoothstep(.12,.45,1.-min(h.r,min(h.g,h.b)));
+  vec3 sky=uv.y>.45?mix(uMid,uTop,(uv.y-.45)/.55):mix(uBot,uMid,uv.y/.45);
+  vec4 E=uE>.5?earthAlong(uEye,normalize(vD),uTurn,uAhead):vec4(0.);
+  vec3 b=mix(vec3(1.),sky,d)*(1.-E.a)+E.rgb;if(E.a>.93)b*=1.-.5*max(most(light(at+vec2(-1.6,1.6)*uPR,d))-a,0.);
+  vec3 ink=mix(b,mix(vec3(36.,48.,79.)/255.,pow(h,vec3(1.6))*.85,sat),clamp(a*1.3,0.,1.));
+  vec3 lit=mix(1.-(1.-b)*(1.-clamp(L*1.15,0.,1.)),mix(h,pow(h,vec3(1.35)),sat),smoothstep(.12,.6,a));
+  gl_FragColor=vec4(mix(ink,lit,smoothstep(.93,1.,E.a)),1.);}`;
+// draw a scene on the canvas. E: the Earth in it, if there is one (see paint)
+G3.draw=function(scene,cam,E){const r=this.renderer();r.render(scene,cam);if(DAY())(this.day=this.day||this.makeDay()).paint(cam,E);};
+G3.makeDay=function(){const T=THREE,r=this.renderer(),still=matchMedia('(prefers-reduced-motion: reduce)').matches,sz=new T.Vector2(),v1=value=>({value}),v3=()=>v1(new T.Vector3());
+  const u={tN:v1(null),uRes:v1(new T.Vector2()),uPR:v1(1),uTop:v3(),uMid:v3(),uBot:v3(),uE:v1(0),uInv:v1(new T.Matrix4()),uEye:v3(),uAhead:v3(),uTurn:v1(new T.Matrix3()),
+    uLand:v1(null),uHas:v1(0),uGround:v1(null),uData:v1(null),uTer:v1(0),uCl:v1(1),uT:v1(0),uTr:v3(),uTr2:v3()};
+  const pass=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,fragmentShader:DAYFS,
+    vertexShader:'uniform mat4 uInv;uniform vec3 uEye;varying vec3 vD;void main(){vec4 f=uInv*vec4(position.xy,1.,1.);vD=f.xyz/f.w-uEye;gl_Position=vec4(position.xy,0.,1.);}'}));
+  const ps=new T.Scene(),pc=new T.Camera();pass.frustumCulled=false;ps.add(pass);
+  // on the graphics card, until the theme turns dark: sketch, the copy of the canvas, and the terrain (85 MB, or 21 MB on narrow screens)
+  let sketch=null,terrain=null,pal=null;
+  const put=(i,picture)=>{const t=u[i?'uData':'uGround'].value=new T.Texture(picture);
+    t.minFilter=T.LinearMipmapLinearFilter;t.wrapS=T.RepeatWrapping;t.anisotropy=r.capabilities.getMaxAnisotropy();t.flipY=false;t.needsUpdate=true;r.initTexture(t);};
+  return {
+    // E: the group that turns with the Earth (spin), the map of land as a texture or null (land), how much of the clouds shows (clouds), the globe's time (t),
+    // and whether a dive is on (dive)
+    paint(cam,E){r.getDrawingBufferSize(sz);
+      if(!sketch||sketch.image.width!==sz.x||sketch.image.height!==sz.y){if(sketch)sketch.dispose();sketch=u.tN.value=new T.FramebufferTexture(sz.x,sz.y);u.uRes.value.copy(sz);u.uPR.value=G3.pr;}
+      G3.copy(sketch);
+      if(pal!==PAL){pal=PAL;const css=getComputedStyle(document.documentElement),c=new T.Color();
+        for(const [k,name] of [['uTop','--sky-top'],['uMid','--sky-mid'],['uBot','--bg']])u[k].value.setFromColor(c.set(css.getPropertyValue(name).trim()));
+        u.uTr.value.fromArray(PAL.acc).divideScalar(255);u.uTr2.value.fromArray(PAL.acc2).divideScalar(255);}
+      u.uE.value=E?1:0;
+      if(E){const m=cam.matrixWorld,e=m.elements;u.uInv.value.multiplyMatrices(m,cam.projectionMatrixInverse);u.uEye.value.set(e[12],e[13],e[14]);u.uAhead.value.set(-e[8],-e[9],-e[10]);
+        u.uTurn.value.setFromMatrix4(E.spin.matrixWorld).transpose();u.uLand.value=E.land;u.uHas.value=E.land?1:0;u.uCl.value=E.clouds;u.uT.value=E.t;
+        if(!terrain)terrain=EARTH.arrival(G3.terrainW,still,put);u.uTer.value=terrain(E.t,E.dive);}
+      r.render(ps,pc);},
+    shown:()=>u.uTer.value,
+    drop(){for(const k of ['tN','uGround','uData'])if(u[k].value){u[k].value.dispose();u[k].value=null;}sketch=terrain=null;u.uTer.value=0;}};};
+addEventListener('themechange',()=>{if(G3.day&&!DAY())G3.day.drop();});
+
+// The coastlines (EARTH.map in earth.js), once per page; land stays null if they do not arrive. Positions everywhere use
 // G3.ll(lat,lon): lon 0 faces +z, east is +x, north is +y.
 G3.ll=(la,lo)=>{const a=la*Math.PI/180,b=lo*Math.PI/180;return [Math.cos(a)*Math.sin(b),Math.sin(a),Math.cos(a)*Math.cos(b)];};
-G3.loadLand=function(){if(this.landP)return this.landP;
-  const DATA='/assets/data/world-atlas-2.0.2/';
-  const decode=topo=>{const tr=topo.transform;const arcs=topo.arcs.map(a=>{let x=0,y=0;return a.map(p=>{x+=p[0];y+=p[1];return [x*tr.scale[0]+tr.translate[0],y*tr.scale[1]+tr.translate[1]];});});
-    const arc=i=>i<0?arcs[~i].slice().reverse():arcs[i],ring=r=>{const out=[];r.forEach((i,j)=>{const a=arc(i);for(let m=j?1:0;m<a.length;m++)out.push(a[m]);});return out;};
-    return gs=>{const polys=[];for(const g of gs){if(g.type==='Polygon')polys.push(g.arcs.map(ring));else if(g.type==='MultiPolygon')for(const p of g.arcs)polys.push(p.map(ring));}return polys;};};
-  this.landP=Promise.all([fetch(DATA+'land-110m.json').then(r=>r.json()),fetch(DATA+'countries-110m.json').then(r=>r.json()).catch(()=>null)]).then(([topo,ctop])=>{
-    const o=topo.objects.land,polys=decode(topo)(o.type==='GeometryCollection'?o.geometries:[o]);
-    let tr=[];if(ctop){const g=ctop.objects.countries.geometries.filter(g=>g.id==='792'||g.id===792||(g.properties&&/^(Turkey|Türkiye|Turkiye)$/.test(g.properties.name)));tr=decode(ctop)(g);}
-    const W=2048,H=1024,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,W,H);
-    const X=l=>(l+180)/360*W,Y=l=>(90-l)/180*H;
-    const draw=(ps,col)=>{x.fillStyle=col;for(const p of ps){x.beginPath();
-      for(const r of p){const u=[];let off=0;   // unwrap longitudes, so a ring never jumps across the date line
-        for(let m=0;m<r.length;m++){let lo=r[m][0]+off;if(m){const d=lo-u[m-1][0];if(d>180){off-=360;lo-=360;}else if(d<-180){off+=360;lo+=360;}}u.push([lo,r[m][1]]);}
-        if(Math.abs(u[u.length-1][0]-u[0][0])>300){const pl=u[0][1]<0?-90:90;u.push([u[u.length-1][0],pl],[u[0][0],pl]);}   // a ring around a pole: close it over the pole
-        for(const sh of [-360,0,360]){u.forEach(([lo,la],m)=>m?x.lineTo(X(lo+sh),Y(la)):x.moveTo(X(lo+sh),Y(la)));x.closePath();}}
-      x.fill('evenodd');}};
-    draw(polys,'#f00');if(tr.length)draw(tr,'#ff0');
-    // at 1:110m the Bosphorus is a sliver of sea that Istanbul's coordinate falls into: close it there, so the city sits on land
-    x.fillStyle=tr.length?'#ff0':'#f00';x.beginPath();x.arc(X(29.0),Y(41.03),W/360*.3,0,Math.PI*2);x.fill();
-    this.land={cv};return this.land;}).catch(e=>{console.warn('land data did not load',e);return null;});
-  return this.landP;};
+G3.loadLand=function(){return EARTH.map().then(cv=>this.land=cv&&{cv});};
 
 /* ===================== The globe: Istanbul's story, and a dive from any point of the globe ===================== */
 // Calm on any screen: land and coastlines come smooth from the Earth's shader (no dot matrix), links, circles and curves are
@@ -396,15 +404,15 @@ function globeSim(){
       for(const y of adj[x]){const d=dist[x]+ang(U[x],U[y])+.15;if(d<dist[y]){dist[y]=d;prev[y]=x;}}}
     const r=[b];while(r[0]!==a&&prev[r[0]]>=0)r.unshift(prev[r[0]]);return r[0]===a?r:[a,b];}
 
-  // the earth: dark oceans, land a shade lighter and coastlines a soft glow, both from the land mask (mipmapped, sampled
+  // the earth at night: dark oceans, land a shade lighter and coastlines a soft glow, both from the land mask (mipmapped, sampled
   // without a seam), gently lit by the sun, with a glow at the rim
-  const earthM=new T.ShaderMaterial({uniforms:{uDay:{value:0},uLand:{value:null},uHas:{value:0},uSun:{value:new T.Vector3(...SUN)},uSea:{value:new T.Vector3()},uGround:{value:new T.Vector3()},uSky:{value:new T.Vector3()},uCoast:{value:new T.Vector3()},uTr:{value:new T.Vector3()},uTr2:{value:new T.Vector3()},uT:{value:0}},
+  const earthM=new T.ShaderMaterial({uniforms:{uLand:{value:null},uHas:{value:0},uSun:{value:new T.Vector3(...SUN)},uSea:{value:new T.Vector3()},uGround:{value:new T.Vector3()},uSky:{value:new T.Vector3()},uCoast:{value:new T.Vector3()},uTr:{value:new T.Vector3()},uTr2:{value:new T.Vector3()},uT:{value:0}},
     vertexShader:'varying vec3 vN;varying vec3 vW;varying vec3 vL;void main(){vL=position;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*w;}',
-    fragmentShader:`uniform sampler2D uLand;uniform float uHas,uT,uDay;uniform vec3 uSun,uSea,uGround,uSky,uCoast,uTr,uTr2;varying vec3 vN;varying vec3 vW;varying vec3 vL;
+    fragmentShader:`uniform sampler2D uLand;uniform float uHas,uT;uniform vec3 uSun,uSea,uGround,uSky,uCoast,uTr,uTr2;varying vec3 vN;varying vec3 vW;varying vec3 vL;
       void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW),p=normalize(vL);float lo=atan(p.x,p.z)/6.2831853,la=asin(clamp(p.y,-1.,1.))/3.1415927+.5;
         vec2 ua=vec2(lo+.5,la),ub=vec2(fract(lo+1.),la),dx=dFdx(ua),dy=dFdy(ua),dxb=dFdx(ub),dyb=dFdy(ub);if(abs(dxb.x)+abs(dyb.x)<abs(dx.x)+abs(dy.x)){dx=dxb;dy=dyb;}
         float ld=uHas*textureGrad(uLand,ua,dx,dy).r,day=dot(n,uSun);
-        float sl=smoothstep(-.25,.75,day);vec3 c=mix(uSea,uGround,ld)*(uDay>.5?1.12-.3*sl:.8+.3*sl);c+=uCoast*pow(clamp(4.*ld*(1.-ld),0.,1.),1.3)*(.6+.4*smoothstep(-.3,.6,day));
+        float sl=smoothstep(-.25,.75,day);vec3 c=mix(uSea,uGround,ld)*(.8+.3*sl);c+=uCoast*pow(clamp(4.*ld*(1.-ld),0.,1.),1.3)*(.6+.4*smoothstep(-.3,.6,day));
         // Türkiye: a warm tint inside, a soft light that drifts slowly across it from west to east, a glowing border a couple
         // of pixels wide (from a slightly blurred sample, so it stays smooth on any screen) and a faint glow around it
         float tk=uHas*textureGrad(uLand,ua,dx,dy).g,tb=uHas*textureGrad(uLand,ua,dx*2.6,dy*2.6).g,th=uHas*textureGrad(uLand,ua,dx*9.,dy*9.).g;
@@ -413,7 +421,9 @@ function globeSim(){
           c=mix(c,c*.55+tc*.3*lit,tk);c+=tc*band*tk*.2;
           c+=tc*pow(clamp(4.*tb*(1.-tb),0.,1.),1.15)*(.86+.14*sin(uT*.9))*.95*lit;c+=tc*th*(1.-tk)*.16;}
         float rim=pow(1.-max(dot(n,v),0.),3.);c+=uSky*rim*(.06+.38*smoothstep(-.3,.7,day));gl_FragColor=vec4(c,1.);}`});
-  spin.add(new T.Mesh(new T.SphereGeometry(1,128,96),earthM));
+  // by day: a ball of empty night sky (see The light theme's picture)
+  const earthD=new T.ShaderMaterial({uniforms:bgM.uniforms,fragmentShader:bgM.fragmentShader,vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}'});
+  const earth=new T.Mesh(new T.SphereGeometry(1,128,96),earthM);spin.add(earth);
   const atmM=new T.ShaderMaterial({uniforms:{uC:{value:new T.Vector3()},uSun:{value:new T.Vector3(...SUN)}},side:T.BackSide,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:'varying vec3 vNv;varying vec3 vW;void main(){vNv=normalize(normalMatrix*normal);vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:'uniform vec3 uC,uSun;varying vec3 vNv;varying vec3 vW;void main(){float i=pow(clamp(-vNv.z/.42,0.,1.),2.4);float s=.4+.8*smoothstep(-.5,.8,dot(normalize(vW),uSun));gl_FragColor=vec4(uC*i*s*.34,1.);}'});
@@ -472,7 +482,7 @@ function globeSim(){
     S.hop=Math.min(HOP,1.5/Math.max(1,path.length-1));const tDn=T_HOP+(path.length-1)*S.hop+.15;S.tDn=tDn;
     syms=[...Array(NS)].map((_,i)=>{const te=tDn+2.0*i/NS;return {te,ta:te+TR};});}
   function recolor(){palSeen=PAL;const {fg,acc}=PAL,sky=mix(fg,[120,165,255],.6),u=(v,c,s=1)=>v.set(c[0]/255*s,c[1]/255*s,c[2]/255*s);
-    const dy=DAY();earthM.uniforms.uDay.value=dy?1:0;u(earthM.uniforms.uSea.value,dy?[22,52,100]:[7,11,26]);u(earthM.uniforms.uGround.value,dy?[70,62,57]:[24,36,68]);u(earthM.uniforms.uSky.value,sky);u(atmM.uniforms.uC.value,sky);u(earthM.uniforms.uCoast.value,mix(fg,[150,190,255],.4),.42);u(earthM.uniforms.uTr.value,acc);u(earthM.uniforms.uTr2.value,PAL.acc2||acc);
+    earth.material=DAY()?earthD:earthM;atm.visible=!DAY();u(earthM.uniforms.uSea.value,[7,11,26]);u(earthM.uniforms.uGround.value,[24,36,68]);u(earthM.uniforms.uSky.value,sky);u(atmM.uniforms.uC.value,sky);u(earthM.uniforms.uCoast.value,mix(fg,[150,190,255],.4),.42);u(earthM.uniforms.uTr.value,acc);u(earthM.uniforms.uTr2.value,PAL.acc2||acc);
     bodyM.color.setRGB(fg[0]/255*.88,fg[1]/255*.88,fg[2]/255*.88);const pc=mix(fg,[110,150,255],.5);panM.color.setRGB(pc[0]/255*.72,pc[1]/255*.72,pc[2]/255*.72);
     G3.recolor(stars,sMix.map(m=>mix(fg,[150,180,255],m)));
     if(lights)G3.recolor(lights,[...Array(lights.geometry.attributes.col.count)].map(()=>mix(acc,WHITE,.35)));}
@@ -605,7 +615,7 @@ function globeSim(){
           for(let i=0;i<700;i++){const lam=Math.min(1,sg*z0/Math.max(1e-6,f*bp-sg*bF)),X=V.madd(Xg,b,lam),dep=z0+lam*bF,w=J.wave&&wz>.001?wz*J.wave(k,sg):0,v=V.madd(X,Nw,w*dep/f);
             if(pv){Rb.s(pv,v,c,a,2);Rb.s(pv,v,c,a*.1,8);}pv=v;if(lam>=1||dep<.02)break;sg+=sg<900?2.5:12;}});}
     }else if(hov.on&&!still){const h=pickW(hov.x,hov.y);if(h){const n=V.norm(h);reticle(V.mul(n,1.004),n,rr0*(1+.06*Math.sin(t*3)),mix(fg,acc,.25),.7);}}
-    D.commit();Rb.commit();G3.renderer().render(scene,cam);}
+    D.commit();Rb.commit();G3.draw(scene,cam,{spin,land:earthM.uniforms.uLand.value,clouds:1-sm(zk*1.6),t,dive:!!J});}
   // land data already here (the scene is being built again): build it now; otherwise when it arrives, and draw a still frame again
   if(G3.land)buildLand(G3.land);else G3.loadLand().then(L=>{if(L&&!disposed){buildLand(L);dispatchEvent(new Event('sim-redraw'));}});
   return {still:7.4,resize,step,render,
@@ -639,8 +649,8 @@ function globeSim(){
     diveState:()=>J&&{mode:J.mode,u:J.u},
     // where the dived-to point is on the canvas now (CSS pixels)
     target:()=>J?scr(J.P):null,
-    dbg:()=>({phi:phiOf(eS),eS,wS,cyc,path,gC,serv,gsat,detour:S.detour,nl:LK.length,nx:LK.filter(l=>l.s<1).length,ist:scr(IST),J:J&&{mode:J.mode,u:J.u,rg:J.rg,bs:J.bs,c:scr(J.P)},zk:zoomK()}),
-    dispose(){disposed=true;G3.dispose(scene);}};
+    dbg:()=>({phi:phiOf(eS),eS,wS,cyc,path,gC,serv,gsat,detour:S.detour,nl:LK.length,nx:LK.filter(l=>l.s<1).length,ist:scr(IST),J:J&&{mode:J.mode,u:J.u,rg:J.rg,bs:J.bs,c:scr(J.P)},zk:zoomK(),terrain:G3.day?G3.day.shown():0}),
+    dispose(){disposed=true;const m=earthM.uniforms.uLand.value;if(m)m.dispose();earthM.dispose();earthD.dispose();G3.dispose(scene);}};
 }
 
 /* ===================== The I/Q helices: lit tubes with Q shadows on a wall; the journey arrives where the waves meet ===================== */
@@ -814,7 +824,7 @@ function helixSim(){
       discs[k].material.uniforms.uE.value=.8+1.3*fl[k];G3.paneColor(discs[k],mix(ec,cl[k],.4+.45*fl[k]),[12,18,40]);
       // data riding the helix with the signal; the plane's rim lights up as it arrives
       for(let j=0;j<2;j++){const per=(XV-XO-.3)/SPD,u=((t+j*per/2+k*.9)/per)%1,x=XO+.3+u*(XV-XO-.3),p=hel(k,x,t);D.p(p,mix(cl[k],WHITE,.45),.95*sm(u/.06)*sm((1-u)/.03),8);if(u>.985)fl[k]=1;}}
-    D.commit();Rb.commit();Rh.commit();Tb.commit();G3.renderer().render(scene,cam);}
+    D.commit();Rb.commit();Rh.commit();Tb.commit();G3.draw(scene,cam);}
   return {resize,step,render,gap,
     // the journey's arrival (see IA, IB above)
     intro(a,b){IA=Math.max(0,Math.min(1,a));IB=Math.max(0,Math.min(1,b));},
@@ -843,17 +853,17 @@ function journeySim(){
   // swings out to the usual view (D1–I1); going back up, it swings back in (to OI1), then the dissolve runs backwards (OD0–OD1)
   // while it moves away from the corner again
   const D0=2.5,D1=3.8,I1=5,OI1=1,OD0=1,OD1=2.1;
-  let stage='globe',gT=0,hT=0,W=0,H=0,L=null,rtA=null,rtB=null,over=false,hv=[0,0,false],zf=1;
+  let stage='globe',gT=0,hT=0,W=0,H=0,L=null,pA=null,pB=null,ready=false,over=false,hv=[0,0,false],zf=1;
   // the globe's beams' wobble: pixels off beam k at sg pixels from the point, read from the helices' wave k at the scale the
   // helices' camera has now (the globe's image is drawn zf times larger in the dissolve, so it is scaled back here); it fades
   // out far up the beam, which stays straight there
   const wave=(k,sg)=>{const p=hx.ppu(),d=sg*zf/p;return p*hx.wv(k,d,hT)/zf*Math.exp(-Math.pow(d/1.6,2));};
-  // the dissolve: both scenes are drawn into images, then mixed on a full-screen quad. The edge follows the distance from the
-  // clicked point, made ragged by smooth noise; it glows amber to rose, and the globe's image keeps zooming in as it goes
-  const qm=new T.ShaderMaterial({uniforms:{tA:{value:null},tB:{value:null},uC:{value:new T.Vector2(.5,.5)},uAs:{value:new T.Vector2(1,1)},uF:{value:0},uZ:{value:0},uG:{value:0},uW:{value:.035},uT:{value:0},
+  // the dissolve: both scenes are drawn on the canvas and copied, one after the other, then mixed on a full-screen quad. The edge follows the distance from
+  // the clicked point, made ragged by smooth noise; it glows amber to rose (by day it is painted), and the globe's image keeps zooming in as it goes
+  const qm=new T.ShaderMaterial({uniforms:{tA:{value:null},tB:{value:null},uC:{value:new T.Vector2(.5,.5)},uAs:{value:new T.Vector2(1,1)},uF:{value:0},uZ:{value:0},uG:{value:0},uW:{value:.035},uT:{value:0},uDay:{value:0},
       uE1:{value:new T.Vector3()},uE2:{value:new T.Vector3()}},depthTest:false,depthWrite:false,
     vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader:`uniform sampler2D tA,tB;uniform vec2 uC,uAs;uniform float uF,uZ,uG,uW,uT;uniform vec3 uE1,uE2;varying vec2 vUv;
+    fragmentShader:`uniform sampler2D tA,tB;uniform vec2 uC,uAs;uniform float uF,uZ,uG,uW,uT,uDay;uniform vec3 uE1,uE2;varying vec2 vUv;
       float hs(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
       float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1.,0.)),f.x),mix(hs(i+vec2(0.,1.)),hs(i+vec2(1.,1.)),f.x),f.y);}
       float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.02+vec2(17.3,9.1);a*=.5;}return s/.97;}
@@ -861,7 +871,7 @@ function journeySim(){
         float m=smoothstep(-px,px,d);
         vec3 A=texture2D(tA,uC+(vUv-uC)/(1.+uZ)).rgb,B=texture2D(tB,vUv).rgb,c=mix(B,A,m),ec=mix(uE1,uE2,smoothstep(.3,.7,n));
         float core=exp(-abs(d)/max(uW*.1,px*.8)),glow=exp(-abs(d)/uW),heat=m*exp(-max(d,0.)/(uW*2.5));
-        c+=ec*uG*(core*.85+glow*.3+heat*.18);gl_FragColor=vec4(c,1.);}`});
+        float edge=core*.85+glow*.3+heat*.18;c=uDay>.5?mix(c,ec,clamp(uG*edge,0.,1.)):c+ec*uG*edge;gl_FragColor=vec4(c,1.);}`});
   const qs=new T.Scene(),qc=new T.OrthographicCamera(-1,1,1,-1,0,1),qq=new T.Mesh(new T.PlaneGeometry(2,2),qm);qq.frustumCulled=false;qs.add(qq);
   // the round glass button, top right of the scene. On the globe it starts a dive at the scene's centre, in the signal view it goes back
   // up; so the dive works by keyboard too, and on a phone something says that there is more to see. While a dive or a return plays it
@@ -880,21 +890,24 @@ function journeySim(){
   function click(x,y){if(stage!=='globe')return false;const P=g.pick(x,y);if(!P)return false;over=false;hT=6;
     // reduced motion: straight to the helices, no dive
     if(still){go('helix');hx.intro(1,1);redraw();return true;}
-    if(!g.dive(P,{wave}))return false;go('in');return true;}
+    if(!g.dive(P,{wave}))return false;go('in');
+    // the first dissolve of a visit has to wait for its shaders, two to three frames: draw one now, at its very start, where it still shows the globe alone
+    if(!ready){ready=true;composite(0);}
+    return true;}
   function back(){if(stage!=='helix')return false;hx.hover(0,0,false);
     if(still){go('globe');redraw();return true;}
     g.undive();go('out');return true;}
   const onKey=e=>{if(e.key==='Escape'&&back())e.preventDefault();};addEventListener('keydown',onKey);
   btn.addEventListener('click',()=>{if(!back()&&L)click((L.Z.x0+L.Z.x1)/2,(L.Z.y0+L.Z.y1)/2);});
   function place(){if(L)btn.style.top=(L.Z.y0+(L.narrow?2:6))+'px';}
-  // the two images of the dissolve: made when it starts, and let go when it is over (they take 100 MB and more of graphics memory)
-  function ensureRT(){const v=r.getDrawingBufferSize(new T.Vector2()),w=v.x|0,h=v.y|0;if(rtA&&rtA.width===w&&rtA.height===h)return;freeRT();
-    rtA=new T.WebGLRenderTarget(w,h,{samples:4});rtB=new T.WebGLRenderTarget(w,h,{samples:4});}
-  function freeRT(){if(!rtA)return;rtA.dispose();rtB.dispose();rtA=rtB=qm.uniforms.tA.value=qm.uniforms.tB.value=null;}
+  // the two pictures of the dissolve, plain copies of the canvas: made when it starts, and let go when it is over
+  function ensurePics(){const v=r.getDrawingBufferSize(new T.Vector2());if(pA&&pA.image.width===v.x&&pA.image.height===v.y)return;freePics();
+    [pA,pB]=[0,1].map(()=>{const t=new T.FramebufferTexture(v.x,v.y);t.minFilter=t.magFilter=T.LinearFilter;return t;});}
+  function freePics(){if(!pA)return;pA.dispose();pB.dispose();pA=pB=qm.uniforms.tA.value=qm.uniforms.tB.value=null;}
   // k: 0 all globe … 1 all helices
-  function composite(k){ensureRT();r.setRenderTarget(rtA);g.render(gT);r.setRenderTarget(rtB);hx.render(hT);r.setRenderTarget(null);
+  function composite(k){ensurePics();g.render(gT);G3.copy(pA);hx.render(hT);G3.copy(pB);
     const c=g.target()||[W/2,H/2],u=qm.uniforms,cx=c[0]/W,cy=1-c[1]/H,as=W/H;let rm=0;for(const [x,y] of [[0,0],[1,0],[0,1],[1,1]])rm=Math.max(rm,Math.hypot((x-cx)*as,y-cy));
-    u.tA.value=rtA.texture;u.tB.value=rtB.texture;u.uC.value.set(cx,cy);u.uAs.value.set(as,1);u.uF.value=-.26+(rm+.52)*sm(k);u.uZ.value=zf-1;
+    u.tA.value=pA;u.tB.value=pB;u.uDay.value=DAY()?1:0;u.uC.value.set(cx,cy);u.uAs.value.set(as,1);u.uF.value=-.26+(rm+.52)*sm(k);u.uZ.value=zf-1;
     u.uG.value=sm(k/.12)*(1-sm((k-.86)/.14));u.uT.value=gT;const {acc,acc2}=PAL;u.uE1.value.set(acc[0]/255,acc[1]/255,acc[2]/255);u.uE2.value.set(acc2[0]/255,acc2[1]/255,acc2[2]/255);
     r.render(qs,qc);}
   function resize(w,h,lay){W=w;H=h;L=lay;g.resize(w,h,lay);hx.resize(w,h,lay);place();}
@@ -905,8 +918,8 @@ function journeySim(){
     if(stage==='in'&&J&&J.u>=I1){go('helix');if(hv[2])hx.hover(hv[0],hv[1],true);}
     else if(stage==='out'&&!J)go('globe');}
   function render(t){
-    if(stage==='globe'){freeRT();g.render(gT);return;}
-    if(stage==='helix'){freeRT();hx.intro(1,1);hx.render(hT);return;}
+    if(stage==='globe'){freePics();g.render(gT);return;}
+    if(stage==='helix'){freePics();hx.intro(1,1);hx.render(hT);return;}
     const J=g.diveState(),u=J?J.u:99;let k;
     if(stage==='in'){k=(u-D0)/(D1-D0);hx.intro((u-D0)/(D1-D0),(u-D1)/(I1-D1));}
     else{k=1-(u-OD0)/(OD1-OD0);hx.intro(1-(u-OD0)/(OD1-OD0),1-u/OI1);}
@@ -918,16 +931,18 @@ function journeySim(){
     // the cursor: a pointer over the Earth (a click dives there), grab elsewhere on the globe's scene, plain once diving
     cursor(st){return stage!=='globe'?'':st==='down'?'grabbing':over?'pointer':'grab';},
     dbg:()=>({stage,gT,hT,J:g.diveState(),g:g.dbg(),gap:hx.gap()}),
-    dispose(){removeEventListener('keydown',onKey);btn.remove();g.dispose();hx.dispose();freeRT();qq.geometry.dispose();qm.dispose();}};
+    dispose(){removeEventListener('keydown',onKey);btn.remove();g.dispose();hx.dispose();freePics();qq.geometry.dispose();qm.dispose();}};
 }
 
 (function(){
   const canvas=document.getElementById('hero'),ctx=canvas.getContext('2d'),glc=document.getElementById('gl'),still=matchMedia('(prefers-reduced-motion: reduce)').matches;
   // the scene on show: nothing until Three.js has loaded, then the globe's journey, or the flat scene when 3D is not available
   const NONE={resize(){},step(){},draw(){}};
-  // Three.js needs WebGL 2 and writes errors to the console before it gives up, so ask first, on a canvas made for the question
-  const webgl2=()=>{try{const c=document.createElement('canvas').getContext('webgl2');if(!c)return false;const x=c.getExtension('WEBGL_lose_context');if(x)x.loseContext();return true;}catch(e){return false;}};
-  let sim=NONE,flat=!webgl2(),lay=null,w=0,h=0,visible=true,last=performance.now(),t=0,drag=null,clk=null;
+  // Three.js needs WebGL 2 and writes errors to the console before it gives up, so ask first, on a canvas made for the question. The answer is
+  // the widest picture the graphics card takes, 0 without WebGL 2
+  const webgl2=()=>{try{const c=document.createElement('canvas').getContext('webgl2');if(!c)return 0;const n=c.getParameter(c.MAX_TEXTURE_SIZE),x=c.getExtension('WEBGL_lose_context');if(x)x.loseContext();return n;}catch(e){return 0;}};
+  const widest=webgl2();
+  let sim=NONE,flat=!widest,lay=null,w=0,h=0,visible=true,last=performance.now(),t=0,drag=null,clk=null;
   // the globe picks its own cursor (a pointer over the Earth, where a click dives, and a grab hand beside it); on touch screens
   // only one finger's sideways drags reach it, so the page still scrolls and zooms
   const cur=st=>sim.cursor?sim.cursor(st):'';
@@ -943,7 +958,7 @@ function journeySim(){
     if(!flat&&!window.THREE){sim=NONE;show();return;}
     sim=flat?skySim():journeySim();window.__sim=sim;show();if(w){sim.resize(w,h,lay);if(still)warm();}}
   function resize(){const r=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);w=r.width;h=r.height;
-    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);lay=layout(canvas);mask();sim.resize(w,h,lay);if(still)warm();}
+    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);lay=layout(canvas);G3.terrainW=lay.narrow||widest<4096?2048:4096;mask();sim.resize(w,h,lay);if(still)warm();}
   addEventListener('three-ready',()=>{if(!flat)build();});
   // data that arrives later (the globe's coastlines): a still frame is drawn again
   addEventListener('sim-redraw',()=>{if(still&&w)frame();});
@@ -951,6 +966,8 @@ function journeySim(){
   const giveUp=()=>{if(window.THREE||flat)return;flat=true;build();};
   addEventListener('three-failed',giveUp);setTimeout(giveUp,8000);
   build();new ResizeObserver(resize).observe(canvas);document.fonts&&document.fonts.ready.then(resize);resize();
+  // the light theme's terrain can load along with Three.js; after a switch of the theme, the first day frame asks for it (G3.makeDay)
+  if(DAY()&&!flat)EARTH.terrain(G3.terrainW);
   const hero=canvas.parentElement;
   hero.addEventListener('pointerdown',e=>{if(e.target.closest('button,a'))return;
     if(e.target===glc&&e.button===0)clk={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),m:0};
