@@ -42,8 +42,9 @@ def test_every_page_has_one_main_part(site_empty, site_full):
     for s in pages:
         main, = s.select("main")
         assert main.select_one("h1") and len(s.select("h1")) == 1
-        # the menu and the footer are on every page, so they stay out of it
+        # the menu and the footer are on every page, so they stay out of it; HTML allows only plain containers around it
         assert not main.select("nav.top, footer")
+        assert {e.name for e in main.parents} <= {"div", "body", "html", "[document]"}
 
 
 def test_theme_script_runs_before_styles(site_empty):

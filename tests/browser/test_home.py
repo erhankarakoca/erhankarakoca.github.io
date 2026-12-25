@@ -10,6 +10,8 @@ import pytest
 from tests.conftest import soup
 
 READY = "() => window.__sim && window.__sim.gl && G3.land"
+# frames are slow when the whole suite runs at once, so waits for something that should come soon are long
+WAIT = 20000
 # the round button on the globe and in the signal view
 DOWN, UP = "Follow the signals down", "Back to the globe"
 # the brightness of the pixel of #gl at (10, 10): sky in both themes
@@ -37,11 +39,11 @@ def wait_button(page, label):
     """The round button is there and says LABEL. With None it is away: it cannot be seen, clicked or focused."""
     if label:
         page.wait_for_function("""(label) => { const b = document.querySelector('.jback'), c = getComputedStyle(b);
-          return b.getAttribute('aria-label') === label && c.visibility === 'visible' && c.opacity === '1' && !b.inert; }""", arg=label, timeout=5000)
+          return b.getAttribute('aria-label') === label && c.visibility === 'visible' && c.opacity === '1' && !b.inert; }""", arg=label, timeout=WAIT)
         assert page.locator(".jback svg[aria-hidden=true]").count() == 1
     else:
         page.wait_for_function("""() => { const b = document.querySelector('.jback'), had = document.activeElement; b.focus(); const got = document.activeElement === b;
-          if (got) had.focus(); return b.inert && !got && getComputedStyle(b).visibility === 'hidden'; }""", timeout=5000)
+          if (got) had.focus(); return b.inert && !got && getComputedStyle(b).visibility === 'hidden'; }""", timeout=WAIT)
 
 
 def centre(page):
@@ -125,7 +127,7 @@ def test_down_and_back_as_a_visitor(base_url_empty, open_page, by, scheme):
                 break
         assert page.evaluate(focused)
         page.keyboard.press("Enter")
-    page.wait_for_function("window.__sim.dbg().stage === 'in'", timeout=5000)
+    page.wait_for_function("window.__sim.dbg().stage === 'in'", timeout=WAIT)
     wait_button(page, None)
     advance(page, 3.1 - page.evaluate("window.__sim.dbg().J.u"))   # in the middle of the dissolve
     assert stage(page) == "in" and page.evaluate(COLOURS, "gl") > 100
@@ -143,7 +145,7 @@ def test_down_and_back_as_a_visitor(base_url_empty, open_page, by, scheme):
         page.tap(".jback")
     else:
         page.click(".jback")
-    page.wait_for_function("window.__sim.dbg().stage === 'out'", timeout=5000)
+    page.wait_for_function("window.__sim.dbg().stage === 'out'", timeout=WAIT)
     wait_button(page, None)
     advance(page, 1.5 - page.evaluate("window.__sim.dbg().J.u"))
     assert stage(page) == "out" and page.evaluate(COLOURS, "gl") > 100
@@ -161,13 +163,13 @@ def test_the_button_leaves_the_focus_where_the_visitor_took_it(base_url_empty, o
     wait_button(page, DOWN)
     page.focus(".jback")
     page.keyboard.press("Enter")
-    page.wait_for_function("window.__sim.dbg().stage === 'in'")
+    page.wait_for_function("window.__sim.dbg().stage === 'in'", timeout=WAIT)
     page.focus(".cta a.main")   # the visitor moves on while the dive plays
     advance(page, 5.2)
     wait_button(page, UP)
     assert page.evaluate("document.activeElement.className") == "main"
     page.keyboard.press("Escape")   # works from anywhere
-    page.wait_for_function("window.__sim.dbg().stage === 'out'")
+    page.wait_for_function("window.__sim.dbg().stage === 'out'", timeout=WAIT)
     assert page.errors == []
 
 
@@ -255,7 +257,7 @@ def test_renderer_failure_fallback(base_url_empty, open_page):
     # WebGL is there when asked, but the scene's own canvas cannot get it
     page = open_page(base_url_empty + "/", init_script=RECORD + """(() => { const H = HTMLCanvasElement.prototype, get = H.getContext;
       H.getContext = function (type, ...a) { return this.id === 'gl' ? null : get.call(this, type, ...a); }; })();""")
-    page.wait_for_function("() => window.__sim", timeout=5000)
+    page.wait_for_function("() => window.__sim", timeout=WAIT)
     assert_flat_scene(page)
     # Three.js reports the failure itself; nothing else may go wrong
     assert [e for e in page.errors if not e.startswith("THREE.WebGLRenderer")] == []
@@ -266,7 +268,7 @@ def test_library_missing_fallback(base_url_empty, open_page):
     page = open_page(base_url_empty + "/404.html", init_script=RECORD)
     page.route("**/three.module.min.js", lambda r: r.abort())
     page.goto(base_url_empty + "/")
-    page.wait_for_function("() => window.__sim", timeout=3000)
+    page.wait_for_function("() => window.__sim", timeout=6000)   # well before the 8 s for a request without an answer
     assert_flat_scene(page)
     assert [e for e in page.errors if "Failed to load resource" not in e] == []
 
@@ -282,7 +284,7 @@ def test_library_hanging_fallback(base_url_empty, open_page):
     page.clock.fast_forward(7000)
     assert page.evaluate("window.__sim") is None
     page.clock.fast_forward(1000)
-    page.wait_for_function("() => window.__sim", timeout=5000)
+    page.wait_for_function("() => window.__sim", timeout=WAIT)
     assert_flat_scene(page)
     assert len(held) == 1
     held[0].continue_()

@@ -220,7 +220,7 @@ recognises by their ending, and it cannot tell what a photo *shows*.
 .venv/bin/pytest
 ```
 
-They build the site and open it in a headless browser, which takes about three minutes. They work on temporary
+They build the site and open it in a headless browser, which takes about five minutes. They work on temporary
 copies, so your posts and photos are not touched. For a quick run without the browser tests:
 
 ```sh

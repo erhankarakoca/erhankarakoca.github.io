@@ -38,7 +38,7 @@ body{background:var(--bg)}
   -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--fg);display:grid;place-items:center;cursor:pointer;visibility:hidden;opacity:0;transform:scale(.8);
   box-shadow:0 0 0 rgba(0,0,0,0);transition:opacity .4s ease,transform .4s cubic-bezier(.2,.8,.2,1),visibility 0s .4s,border-color .2s,box-shadow .25s,color .2s}
 .jback.on{visibility:visible;opacity:1;transform:none;transition-delay:0s}
-.jback:hover{border-color:var(--acc);color:var(--acc-ink);box-shadow:0 0 22px -4px var(--acc)}
+@media (hover:hover){.jback:hover{border-color:var(--acc);color:var(--acc-ink);box-shadow:0 0 22px -4px var(--acc)}}  /* a phone would keep it after a tap */
 
 /* light theme: the day sky behind the scene, the same colours the scene's day pass paints */
 html[data-theme=light] .hero{background:radial-gradient(80% 75% at 72% 48%,#ffffff 0%,rgba(255,255,255,0) 70%),linear-gradient(180deg,#e9f0f8 0%,#dfe8f3 55%,#f6efe2 100%)}

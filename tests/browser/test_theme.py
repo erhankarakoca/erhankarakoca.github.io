@@ -160,7 +160,9 @@ def test_printing_draws_the_scenes_that_were_never_on_the_screen(base_url_empty,
     page = open_page(base_url_empty + "/research/", height=700)
     colours = """(id) => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.drawImage(document.getElementById(id), 0, 0, 64, 64);
       const d = new Uint32Array(x.getImageData(0, 0, 64, 64).data.buffer); return new Set(d).size; }"""
-    page.wait_for_function(f"({colours})('sS') === 1")   # blank: it is far below the window
+    # blank, and at rest: far below the window (on a slow start it can draw once before it knows that)
+    page.wait_for_function(f"""(async () => {{ const c = document.getElementById('sS'); c.getContext('2d').clearRect(0, 0, c.width, c.height);
+      await new Promise((r) => setTimeout(r, 300)); return ({colours})('sS') === 1; }})()""")
     page.pdf()
     for scene in ("sL", "sN", "sP", "sI", "sS"):
         assert page.evaluate(colours, scene) > 100, scene
