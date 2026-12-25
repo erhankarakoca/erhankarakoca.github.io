@@ -44,7 +44,12 @@ def test_clean_copy_keeps_assets_vendor_but_drops_root_vendor(tmp_path):
     (src / "vendor" / "bundle").mkdir(parents=True)
     (src / "vendor" / "bundle" / "gem.rb").write_text("x")
     (src / ".git").mkdir()
+    for folder in ("photos", "img"):
+        (src / "assets" / folder).mkdir()
+        (src / "assets" / folder / "a.jpg").write_text("x")
     out = _clean_copy(tmp_path / "out", src)
     assert (out / "assets" / "vendor" / "lib.js").exists()
     assert not (out / "vendor").exists()
     assert not (out / ".git").exists()
+    # the owner's albums are not copied (there may be many photos); pictures that posts and About show are
+    assert not (out / "assets" / "photos").exists() and (out / "assets" / "img" / "a.jpg").exists()

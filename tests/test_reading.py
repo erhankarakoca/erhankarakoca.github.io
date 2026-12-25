@@ -1,5 +1,6 @@
 import shutil
 
+import pytest
 import yaml
 
 from tests.conftest import FIXTURE_SITE, REPO, _clean_copy, build, soup
@@ -142,14 +143,19 @@ def test_all_unlistable_shows_empty_state(tmp_path):
     assert not s.select("details.year")
 
 
-def test_real_books_file_is_empty_with_a_working_example():
-    text = (REPO / "_data" / "books.yml").read_text(encoding="utf-8")
-    assert yaml.safe_load(text) == []
-    # keep only the commented example entry (after the "Example" line)
-    block = text.split("# Example", 1)[1].splitlines()[1:]
-    entry = "\n".join(l[2:] if l.startswith("# ") else l for l in block if l.startswith("# ") and l[2:].strip())
-    books = yaml.safe_load(entry)
-    assert isinstance(books, list) and len(books) == 1
-    b = books[0]
-    assert str(b["year"]).isdigit() and b["status"] in ("read", "reading") and b["title"] and b["author"]
-    assert b["month"] in ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+def test_the_example_in_books_yml_works(tmp_path):
+    """Do what the comment in the file says: take the # signs off the example and delete the []. The example is then on
+    the page, whatever other books are in the file. Once it has been turned into a book there is nothing left to try."""
+    lines = (REPO / "_data" / "books.yml").read_text(encoding="utf-8").split("\n")
+    start = next((i for i, line in enumerate(lines) if line.startswith("# - year:")), None)
+    if start is None:
+        pytest.skip("books.yml no longer holds the commented example")
+    end = start
+    while end < len(lines) and lines[end].startswith("# "):
+        lines[end] = lines[end][2:]
+        end += 1
+    book, = yaml.safe_load("\n".join(lines[start:end]))
+    assert set(book) == {"year", "title", "author", "status", "month", "note"}
+    s = _build_books(tmp_path, "\n".join(line for line in lines if line != "[]"))
+    card = next(b for b in s.select(f"#y{book['year']} .book") if b.select_one(".bt").get_text() == book["title"])
+    assert [card.select_one(c).get_text() for c in (".ba", ".bm", ".bn")] == [book["author"], book["month"], book["note"]]

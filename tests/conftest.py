@@ -17,11 +17,14 @@ ANYWHERE_IGNORE = {"__pycache__", ".pytest_cache"}
 
 
 def _copy_ignore(src: Path):
-    """copytree ignore: root-level names only (so assets/vendor/ survives), caches at any depth."""
+    """copytree ignore: root-level names only (so assets/vendor/ survives), caches at any depth, and the owner's photo
+    albums: the copies start without albums, and a real photo folder can be large."""
     def ignore(directory, names):
         skip = {n for n in names if n in ANYWHERE_IGNORE}
         if Path(directory) == Path(src):
             skip |= {n for n in names if n in ROOT_ONLY_IGNORE}
+        elif Path(directory) == Path(src) / "assets":
+            skip |= {n for n in names if n == "photos"}
         return skip
     return ignore
 

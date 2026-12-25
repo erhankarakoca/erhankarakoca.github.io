@@ -10,8 +10,30 @@ SKIP_PREFIXES = ("tests/", "assets/vendor/", "assets/fonts/")
 ABOUT_PAGES = ("about.html", "about/index.html")  # the source and the built page
 
 
+def without_code(markdown: str) -> str:
+    """MARKDOWN without its code: fenced and indented blocks, Liquid highlight blocks, <pre>, <code> and inline code.
+    There `git@github.com` is a command and `W@h.conj()` a product, not an address."""
+    kept, fence, after_blank = [], "", True
+    for line in markdown.split("\n"):
+        mark = re.match(r"\s*(`{3,}|~{3,})(.*)", line)
+        if fence:
+            if mark and mark[1].startswith(fence) and not mark[2].strip():
+                fence = ""
+        elif mark:
+            fence = mark[1]
+        elif not (after_blank and re.match(r"(?: {4}|\t)\s*\S", line)):  # an indented block starts after an empty line
+            kept.append(line)
+            after_blank = not line.strip()
+    text = "\n".join(kept)
+    text = re.sub(r"{%-?\s*highlight\b.*?endhighlight\s*-?%}|<(pre|code)\b.*?</\1>", " ", text, flags=re.S)
+    return re.sub(r"(?<!`)(`+)(?!`)(?:(?!\n\s*\n).)+?(?<!`)\1(?!`)", " ", text, flags=re.S)
+
+
 def stray_emails(rel: str, text: str) -> list[str]:
-    """Email addresses in TEXT, leaving out About's mailto contact links: the owner chose to publish those."""
+    """Email addresses in TEXT, leaving out About's mailto contact links (the owner chose to publish those) and the code
+    in posts."""
+    if rel.startswith("_posts/"):
+        text = without_code(text)
     if rel in ABOUT_PAGES:
         page = BeautifulSoup(text, "html.parser")
         for link in page.select('.contact a[href^="mailto:"]'):
@@ -71,3 +93,40 @@ def test_only_abouts_mailto_contact_links_may_hold_an_email():
         assert stray_emails(rel, page) == ["other@example.org", "loose@example.org"]
     assert stray_emails("README.md", page) == ["me@example.org", "me@example.org", "other@example.org",
                                               "loose@example.org"]
+
+
+def test_code_in_a_post_holds_no_email_but_its_text_may():
+    post = """---
+title: "Notes"
+contact: front@example.org
+---
+Clone `git@github.com:me/notes.git`, then ``W@h.conj()`` and <code>a@b.conj</code>. Write to one@example.org.
+
+```python
+x = W@h.conj()  # fenced@example.org
+```
+
+- a list with code inside
+
+  ~~~
+  git@github.com
+  ~~~
+
+    y = W@h.conj()
+
+    z = W@g.conj()
+
+{% highlight python %}
+W@h.conj()
+{% endhighlight %}
+
+<pre>git@github.com</pre>
+
+The last line: two@example.org, and `one more
+W@h.conj()` across a line.
+"""
+    assert stray_emails("_posts/2026-01-01-notes.md", post) == ["front@example.org", "one@example.org", "two@example.org"]
+    # an odd backtick does not hide what follows
+    assert stray_emails("_posts/a.md", "A ` alone.\n\nMail me@example.org.\n\nAnother ` here.") == ["me@example.org"]
+    # only posts are treated this way
+    assert stray_emails("README.md", "`git@github.com`") == ["git@github.com"]

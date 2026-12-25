@@ -114,11 +114,14 @@ def test_albums_yml_header_survives_prepare_album(tmp_path):
     pics = tmp_path / "pics"
     pics.mkdir()
     make_scene_jpeg(pics / "x.jpg", (300, 200))
-    header = (src / "_data" / "albums.yml").read_text(encoding="utf-8").split("\n[]")[0]
+    # the file may hold real albums, older or newer than this one
+    header, _ = pp._split_header((src / "_data" / "albums.yml").read_text(encoding="utf-8"))
+    _, before = pp._load_albums(src / "_data" / "albums.yml")
     assert "tools/prepare_photos.py" in header and "originals" in header
-    pp.prepare_album(pics, src, "t", "T", "P", "2026-01")
+    pp.prepare_album(pics, src, "header-test", "T", "P", "2026-01")
     after = (src / "_data" / "albums.yml").read_text(encoding="utf-8")
     assert after.startswith(header)
+    assert {a["id"] for a in pp._load_albums(src / "_data" / "albums.yml")[1]} == {a["id"] for a in before} | {"header-test"}
 
 
 def test_nothing_tells_the_reader_to_run_prepare_photos_with_system_python():
