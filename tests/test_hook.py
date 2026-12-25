@@ -146,3 +146,12 @@ def test_hook_is_committed_as_executable():
     listed = subprocess.run(["git", "ls-files", "-s", "tools/hooks/pre-commit"], cwd=REPO,
                             capture_output=True, text=True, check=True).stdout
     assert listed.startswith("100755 ")
+
+
+def test_the_readme_switches_the_hook_on_before_the_first_commit():
+    """It is off in every fresh copy, and a pushed photo is public for good."""
+    first = (REPO / "README.md").read_text(encoding="utf-8").split("### The first time", 1)[1].split("### After that")[0]
+    assert -1 < first.find("git config core.hooksPath tools/hooks") < first.find("git commit")
+    # a comment behind a command is passed on to it by a zsh with its default settings
+    text = (REPO / "README.md").read_text(encoding="utf-8")
+    assert [line for block in text.split("```sh\n")[1:] for line in block.split("```")[0].split("\n") if "#" in line] == []

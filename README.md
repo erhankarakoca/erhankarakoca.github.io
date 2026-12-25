@@ -12,22 +12,31 @@ On a Mac with [Homebrew](https://brew.sh):
 ```sh
 brew install ruby@3.3 python@3.12
 export PATH=/opt/homebrew/opt/ruby@3.3/bin:$PATH
-
-# Jekyll, kept inside this folder
-bundle config set --local path vendor/bundle
-bundle install
-
-# Python, for the photo tool and the tests
-/opt/homebrew/opt/python@3.12/bin/python3.12 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
-.venv/bin/playwright install chromium
-
-# refuse commits that contain a photo with a location
-git config core.hooksPath tools/hooks
 ```
 
 The `export PATH=...` line lasts until you close the terminal. Type it again in a new one, or add it to `~/.zshrc`.
-The last command matters on every fresh clone: without it nothing checks your photos before a commit.
+
+Jekyll, kept inside this folder:
+
+```sh
+bundle config set --local path vendor/bundle
+bundle install
+```
+
+Python, for the photo tool and the tests:
+
+```sh
+/opt/homebrew/opt/python@3.12/bin/python3.12 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/playwright install chromium
+```
+
+The check that refuses a commit with a photo whose data says where it was taken. Every copy of this folder needs this
+once; without it, nothing looks at your photos before a commit:
+
+```sh
+git config core.hooksPath tools/hooks
+```
 
 **If `bundle install` fails while compiling `eventmachine`**, the Command Line Tools' C++ headers are
 incomplete. Point the compiler at the SDK's copy and try again:
@@ -224,18 +233,31 @@ copies, so your posts and photos are not touched. For a quick run without the br
 remove it from the history. GitHub may also publish a `.github.io` repository by itself on the first push, without
 the checks here. So finish About and pass the checks before the repository gets anything.
 
+Keep notes and other private files out of this folder. If one has to stay here, list it in `.gitignore`, because
+`git add -A` takes everything else, and under `exclude:` in `_config.yml`, so that it is not built into the site.
+
 ### The first time
 
-1. Fill in `about.html`. Replace every `<span class="ph">…</span>` with your own text (or remove the line) and give
-   each contact link its real address in place of `href="#"` (or remove the link); an email address is written
-   `href="mailto:…"`. For the "EK" circle, either delete the whole `<div class="photo" …>…</div>` line, or make
-   `assets/img/me.jpg` with [Add one picture](#add-one-picture) and replace the line with:
+1. Switch on the check before commits. It is off until you do this, once in each copy of this folder. The second command
+   shows the setting: it should answer `tools/hooks`.
+
+```sh
+git config core.hooksPath tools/hooks
+git config core.hooksPath
+```
+
+2. Fill in `about.html`. Every line that waits for your words is a whole element, so you can fill it in or delete the
+   line. Write your text in place of `<span class="ph">…</span>`, and give each contact link its real address in place of
+   `href="#"`; an email address is written `href="mailto:…"`. To add or remove a degree, copy or delete everything from
+   `<div class="row">` to the `</div>` exactly below it. For the "EK" circle, either delete its line, the one that starts
+   with `<div class="photo"`, or make `assets/img/me.jpg` with [Add one picture](#add-one-picture) and replace the line with:
 
 ```html
 <div class="photo"><img src="/assets/img/me.jpg" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover"></div>
 ```
 
-2. Check. The last three commands print nothing when all is well:
+3. Check. The last three commands print nothing when all is well. `check_publish.py` names every page that still has a
+   placeholder, and every file that is not part of the site but would be public.
 
 ```sh
 bundle exec jekyll build
@@ -244,40 +266,47 @@ python3 tools/check_photos.py assets
 python3 tools/check_photos.py _site
 ```
 
-3. Commit:
+4. Commit. Read the list that `git status` prints before you go on: everything on it will be public.
 
 ```sh
 git add -A
-git status          # read the list before committing
+git status
+```
+
+```sh
 git commit -m "Fill in About"
 ```
 
-4. On GitHub, create the public repository `erhankarakoca.github.io`, empty (no README, licence or `.gitignore`),
+5. On GitHub, create the public repository `erhankarakoca.github.io`, empty (no README, licence or `.gitignore`),
    or the first push is rejected. Under **Settings → Pages**, set **Source** to **GitHub Actions**. If GitHub does
    not offer that while the repository is empty, do it right after the next step.
 
-5. Connect this folder to the repository and push:
+6. Connect this folder to the repository and push:
 
 ```sh
 git remote add origin https://github.com/erhankarakoca/erhankarakoca.github.io.git
 git push -u origin main
 ```
 
-6. Look at **Settings → Pages** again and confirm that **Source** still says **GitHub Actions**. If you set it only
+7. Look at **Settings → Pages** again and confirm that **Source** still says **GitHub Actions**. If you set it only
    now, or the first run failed because of it, open the **Actions** tab, choose the workflow and press
    **Run workflow**.
 
 ### After that
 
-Commit your changes on `main` and push:
+Commit your changes on `main` and push. Read the list that `git status` prints before you go on: everything on it will
+be public.
 
 ```sh
 git add -A
-git status          # read the list before committing
+git status
+```
+
+```sh
 git commit -m "Add a post"
 git push
 ```
 
-The workflow in `.github/workflows/pages.yml` checks the pictures, builds the site, checks the pictures again and
-checks that About is filled in, then publishes. Follow it on the repository's **Actions** tab. If a check fails,
-the public site stays as it was, and the log of the failed step says why.
+The workflow in `.github/workflows/pages.yml` checks the pictures, builds the site, checks the pictures again and looks
+for placeholders and files that are not part of the site, then publishes. Follow it on the repository's **Actions**
+tab. If a check fails, the public site stays as it was, and the log of the failed step says why.
