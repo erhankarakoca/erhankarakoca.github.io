@@ -203,8 +203,9 @@ def test_reduced_motion(base_url_empty, open_page):
     assert page.errors == []
 
 
-def test_reduced_motion_click_and_way_back(base_url_empty, open_page):
-    page = open_home(open_page, base_url_empty, reduced_motion=True)
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_reduced_motion_click_and_way_back(base_url_empty, open_page, scheme):
+    page = open_home(open_page, base_url_empty, reduced_motion=True, color_scheme=scheme)
     frame = "document.getElementById('gl').toDataURL()"
     globe = page.evaluate(frame)
     for go, leave in ((lambda: page.mouse.click(1280 * .75, 900 * .5), lambda: page.keyboard.press("Escape")),

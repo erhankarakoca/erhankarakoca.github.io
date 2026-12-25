@@ -1,4 +1,5 @@
-"""Fail while the built site is not ready to be public: a page still has placeholders, or a file does not belong to the site.
+"""Fail while the built site is not ready to be public: a page still has placeholders, or something that is not part of the
+site lies next to its pages. What is inside assets/ is not judged: all of it is public.
 
     python3 tools/check_publish.py _site
 

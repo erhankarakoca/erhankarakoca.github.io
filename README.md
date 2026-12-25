@@ -257,7 +257,8 @@ git config core.hooksPath
 ```
 
 3. Check. The last three commands print nothing when all is well. `check_publish.py` names every page that still has a
-   placeholder, and every file that is not part of the site but would be public.
+   placeholder, and files and folders next to the site's own that would become public with it, such as notes. It does not
+   look inside `assets/`: everything you put there is public.
 
 ```sh
 bundle exec jekyll build
@@ -308,5 +309,5 @@ git push
 ```
 
 The workflow in `.github/workflows/pages.yml` checks the pictures, builds the site, checks the pictures again and looks
-for placeholders and files that are not part of the site, then publishes. Follow it on the repository's **Actions**
+for placeholders and for files next to the site's own, then publishes. Follow it on the repository's **Actions**
 tab. If a check fails, the public site stays as it was, and the log of the failed step says why.

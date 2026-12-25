@@ -52,8 +52,8 @@ def test_about_text(site_empty):
     )
     for link in s.select(".contact a"):
         assert link.b.get_text(strip=True), link
-    for row in s.select(".edu .row"):
-        assert row.select_one(".yr") and row.select_one(".deg"), row
+    for row in s.select(".edu .row"):   # any line of it may have been deleted, but not all
+        assert row.select_one(".what").get_text(strip=True), row
     assert s.select_one("#clock") is not None
     assert "your photo" not in s.get_text()
     assert "Mockup" not in s.get_text()
@@ -73,11 +73,21 @@ class _Nesting(HTMLParser):
         if tag not in self.VOID:
             self.open.append(tag)
 
+    def handle_startendtag(self, tag, attrs):
+        pass   # <br/>, <img ... />
+
     def handle_endtag(self, tag):
         self.ok = self.ok and bool(self.open) and self.open.pop() == tag
 
     def whole(self) -> bool:
         return self.ok and not self.open
+
+
+def test_whole_elements_are_told_apart_from_halves():
+    for html in ("<p>a<br/>b<br>c</p>", '<img src="x" alt=""/>', "<b>x</b> and <i>y</i>", "words"):
+        assert _Nesting(html).whole(), html
+    for html in ("<div>", "</div>", "<p><b>x</p></b>", "<div><p>x</p>"):
+        assert not _Nesting(html).whole(), html
 
 
 def test_any_line_of_about_that_is_to_be_filled_in_can_be_deleted_instead():

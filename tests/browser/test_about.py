@@ -23,11 +23,11 @@ def test_phone_layout(base_url_empty, open_page):
     cols = page.evaluate(
         "getComputedStyle(document.querySelector('.contact')).gridTemplateColumns.split(' ').length")
     assert cols == 2
-    boxes = page.evaluate(
-        "[...document.querySelectorAll('.contact a')].map(a=>{const r=a.getBoundingClientRect();return [r.left,r.right]})")
-    grid = page.evaluate(
-        "(()=>{const r=document.querySelector('.contact').getBoundingClientRect();return [r.left,r.right]})()")
-    assert abs(boxes[0][0] - grid[0]) < 1 and abs(boxes[0][1] - grid[1]) < 1
+    # Email, if the owner gives one, has a row of its own
+    sides = "(s)=>[...document.querySelectorAll(s)].map(e=>{const r=e.getBoundingClientRect();return [r.left,r.right]})"
+    grid, = page.evaluate(sides, ".contact")
+    for left, right in page.evaluate(sides, ".contact .wide"):
+        assert abs(left - grid[0]) < 1 and abs(right - grid[1]) < 1
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
@@ -83,10 +83,20 @@ def test_real_contact_values_stay_in_one_piece(base_url_empty, open_page, width)
     assert cards[0][3] > 1.9 * cards[1][3]
 
 
-def test_sections_fade_in_when_they_are_scrolled_to(base_url_empty, open_page):
-    page = open_page(base_url_empty + "/about/", width=375, height=600)
+LOW = {"width": 375, "height": 320}   # a window so low that Education starts below it, however little About says
+
+
+def education(page):
     section = page.locator("#education")
-    assert section.bounding_box()["y"] > 600   # it starts below the window
+    if not section.count():
+        pytest.skip("About has no education section")
+    assert section.bounding_box()["y"] > LOW["height"]
+    return section
+
+
+def test_sections_fade_in_when_they_are_scrolled_to(base_url_empty, open_page):
+    page = open_page(base_url_empty + "/about/", **LOW)
+    section = education(page)
     page.wait_for_function("getComputedStyle(document.getElementById('education')).opacity === '0'")
     section.scroll_into_view_if_needed()
     page.wait_for_function("getComputedStyle(document.getElementById('education')).opacity === '1'")
@@ -95,15 +105,17 @@ def test_sections_fade_in_when_they_are_scrolled_to(base_url_empty, open_page):
 
 @pytest.mark.parametrize("scheme", ["dark", "light"])
 def test_sections_are_there_at_once_with_reduced_motion(base_url_empty, open_page, scheme):
-    page = open_page(base_url_empty + "/about/", width=375, height=600, color_scheme=scheme, reduced_motion=True)
-    assert page.locator("#education").bounding_box()["y"] > 600
+    page = open_page(base_url_empty + "/about/", color_scheme=scheme, reduced_motion=True, **LOW)
+    education(page)
     assert page.evaluate("(() => { const c = getComputedStyle(document.getElementById('education')); return [c.opacity, c.transform, c.transitionDuration]; })()") == ["1", "none", "0s"]
     assert page.errors == []
 
 
 def test_a_degree_without_its_years_keeps_its_column(base_url_empty, open_page):
+    # two degrees of the test's own: the owner may have deleted any line
     page = open_page(base_url_empty + "/about/")
-    left = "document.querySelector('.edu .deg').getBoundingClientRect().left"
-    before = page.evaluate(left)
-    page.evaluate("document.querySelector('.edu .yr').remove()")
-    assert page.evaluate(left) == before
+    left = page.evaluate("""() => { const box = document.querySelector('.edu'), what = '<div class="what"><div class="deg">Degree, field</div></div>'; if (!box) return null;
+      box.innerHTML = `<div class="row"><div class="yr">2020 – 2024</div>${what}</div><div class="row">${what}</div>`; return [...box.querySelectorAll('.deg')].map((d) => d.getBoundingClientRect().left); }""")
+    if left is None:
+        pytest.skip("About has no education section")
+    assert left[0] == left[1] > 150

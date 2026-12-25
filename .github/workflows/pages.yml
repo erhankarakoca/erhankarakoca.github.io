@@ -1,6 +1,6 @@
 # Build the site and publish it on GitHub Pages.
 # It stops, and the public site stays as it was, if a picture carries a location, a page still has
-# placeholders, or a file that is not part of the site would be published.
+# placeholders, or something that is not part of the site lies next to its pages.
 name: Deploy to GitHub Pages
 
 on:

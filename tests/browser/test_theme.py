@@ -150,7 +150,7 @@ def test_text_is_dark_on_paper(base_url_full, open_page, path, scheme):
 def test_printing_leaves_no_section_out(base_url_empty, open_page):
     opacity = "[...document.querySelectorAll('section.area')].map((s) => getComputedStyle(s).opacity)"
     for path in ("/research/", "/about/"):
-        page = open_page(base_url_empty + path, width=375, height=667)
+        page = open_page(base_url_empty + path, width=375, height=320)   # low, so that About's section starts below it
         page.wait_for_function(f"{opacity}.includes('0')")   # still below the window, so not shown on the screen yet
         page.emulate_media(media="print")
         assert set(page.evaluate(opacity)) == {"1"}, path
