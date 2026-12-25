@@ -598,6 +598,7 @@ def test_macos_app13_with_only_the_two_known_resources_is_accepted(tmp_path):
     ("trailing", app13((0x0404, b"")) + b"junk"),
     ("cut", app13((0x0425, b"\x11" * 16))[:-3]),
     ("not-photoshop", app13((0x0404, b""), ident=b"Photoshop 4.0\x00")),
+    ("named", app13((0x0404, b""), name=b"\x05Paris")),              # so can the name of an empty resource
 ])
 def test_other_app13_content_is_reported(tmp_path, name, segment):
     jpeg_with_app1(tmp_path / "x.jpg", segment)
@@ -642,3 +643,45 @@ def test_exif_directory_offset_zero_is_reported_except_as_a_chain_end(tmp_path):
         jpeg_with_app1(tmp_path / f"{name}.jpg", b"\xe1" + block)
     jpeg_with_app1(tmp_path / "ok.jpg", b"\xe1" + tiff_block([[(0x010F, 3, 1, 1)]], prefix=b"Exif\x00\x00"))
     assert set(reasons(tmp_path)) == {"ifd0.jpg", "exifptr.jpg", "interop.jpg"}
+
+
+# ---- place names: a city in the XMP says where a photo was taken, as a GPS position does ----------
+
+def xmp_packet(body: str) -> bytes:
+    return ('<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+            f'<rdf:Description {body if body.startswith("p") else ""}>{"" if body.startswith("p") else body}'
+            '</rdf:Description></rdf:RDF></x:xmpmeta>').encode()
+
+
+PLACES = {
+    "city": "<photoshop:City>Istanbul</photoshop:City>",
+    "attribute": 'photoshop:City="Istanbul"',
+    "state": "<photoshop:State>Marmara</photoshop:State>",
+    "country": "<photoshop:Country>Türkiye</photoshop:Country>",
+    "code": "<Iptc4xmpCore:CountryCode>TR</Iptc4xmpCore:CountryCode>",
+    "street": "<Iptc4xmpCore:Location>Home, Example Sokak 5</Iptc4xmpCore:Location>",
+    "created": "<Iptc4xmpExt:LocationCreated><rdf:Bag><rdf:li Iptc4xmpExt:Sublocation=\"Home\"/></rdf:Bag></Iptc4xmpExt:LocationCreated>",
+    "shown": "<Iptc4xmpExt:LocationShown><rdf:Bag/></Iptc4xmpExt:LocationShown>",
+    "other-prefix": "<ps:City>Istanbul</ps:City>",
+}
+
+
+@pytest.mark.parametrize("name", PLACES)
+def test_place_names_in_xmp_are_reported(tmp_path, name):
+    packet = xmp_packet(PLACES[name])
+    write(tmp_path, "a.jpg", jpeg_bytes(xmp=packet))
+    write(tmp_path, "a.webp", webp_bytes(xmp=packet))
+    png_with_chunks(tmp_path / "a.png", [itxt_xmp_chunk(packet)])
+    write(tmp_path, "a.xmp", packet)
+    assert reasons(tmp_path) == dict.fromkeys(["a.jpg", "a.webp", "a.png", "a.xmp"], "names a place")
+
+
+def test_what_photo_editors_write_about_everything_else_is_accepted(tmp_path):
+    packet = ('<x:xmpmeta xmlns:x="adobe:ns:meta/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="a b">'
+              '<rdf:Description xmp:CreatorTool="Adobe Photoshop Lightroom Classic 15.0" xmp:MetadataDate="2026-11-02T10:00:00+03:00" '
+              'photoshop:DateCreated="2026-11-02T09:00:00" photoshop:ColorMode="3" photoshop:ICCProfile="sRGB" dc:format="image/jpeg" '
+              'xmpMM:DocumentID="xmp.did:1" crs:Version="15.0" aux:Lens="XF23mmF2 R WR" stEvt:action="saved" exif:PixelXDimension="900"/>'
+              '</x:xmpmeta>').encode()
+    write(tmp_path, "a.jpg", jpeg_bytes(xmp=packet))
+    write(tmp_path, "a.webp", webp_bytes(xmp=packet))
+    assert reasons(tmp_path) == {}

@@ -24,6 +24,14 @@ ALBUM_DATE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 SIXTEEN_BIT = {"I", "I;16", "I;16L", "I;16B", "I;16N"}
 
 
+class CannotWrite(Exception):
+    """A copy or the album list could not be written, for example because the disk is full."""
+
+
+def _cannot_write(path: Path, err: OSError) -> CannotWrite:
+    return CannotWrite(f"cannot write {path}: {err.strerror or err}")
+
+
 def _nfc(text: str) -> str:
     return unicodedata.normalize("NFC", text)
 
@@ -55,6 +63,8 @@ def _save(im: Image.Image, dest: Path, icc: bytes | None) -> None:
         im.save(tmp, "JPEG", quality=QUALITY, progressive=True, optimize=True,
                 **({"icc_profile": icc} if icc else {}))
         os.replace(tmp, dest)
+    except OSError as err:
+        raise _cannot_write(dest, err) from err
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -76,8 +86,11 @@ def prepare_photo(src: Path, full_dir: Path, thumb_dir: Path) -> dict:
     thumb.info = {}
 
     name = output_name(src.stem)
-    full_dir.mkdir(parents=True, exist_ok=True)
-    thumb_dir.mkdir(parents=True, exist_ok=True)
+    for folder in (full_dir, thumb_dir):
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError as err:
+            raise _cannot_write(folder, err) from err
     _save(im, full_dir / name, icc)
     _save(thumb, thumb_dir / name, icc)
     return {"file": name, "w": im.width, "h": im.height}
@@ -121,11 +134,13 @@ def _load_albums(path: Path) -> tuple[str, list[dict]]:
 def _write_albums(path: Path, header: str, albums: list[dict]) -> None:
     albums.sort(key=lambda a: str(a.get("date", "")), reverse=True)
     body = yaml.dump(albums, Dumper=_Dumper, allow_unicode=True, sort_keys=False, default_flow_style=False, width=1000)
-    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".part")
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
         tmp.write_text(header + body, encoding="utf-8")
         os.replace(tmp, path)
+    except OSError as err:
+        raise _cannot_write(path, err) from err
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -156,7 +171,8 @@ def prepare_album(src_dir: Path, site_root: Path, album_id: str, title: str | No
     """Process the photos in SRC_DIR into assets/photos/<album_id>/ and list them in _data/albums.yml.
 
     Returns the entries added by this call. TITLE, PLACE and DATE (YYYY-MM) are required for a new
-    album and ignored for an existing one, so hand edits are never overwritten.
+    album and ignored for an existing one, so hand edits are never overwritten. A photo that cannot be read is
+    skipped with a message; if something cannot be written (CannotWrite), the album list stays as it was.
     """
     src_dir, site_root = Path(src_dir), Path(site_root)
     if not ALBUM_ID.match(album_id or ""):
@@ -182,21 +198,26 @@ def prepare_album(src_dir: Path, site_root: Path, album_id: str, title: str | No
     out_dir = site_root / "assets" / "photos" / album_id
     added: list[dict] = []
     taken: dict[str, str] = {}  # output name (casefolded) -> source name that produced it
-    for path in sorted((p for p in src_dir.iterdir() if p.is_file() and not p.name.startswith(".")),
+    for path in sorted((p for p in src_dir.iterdir() if not p.name.startswith(".")),
                        key=lambda p: (_nfc(p.name).casefold(), _nfc(p.name))):
+        if path.is_dir():
+            print(f"skipped (a folder: run the tool on it too, with the same --album): {path.name}")
+            continue
         if path.suffix.lower() not in EXTENSIONS:
             print(f"skipped (unsupported format, export as JPEG first): {path.name}")
             continue
         out_name = output_name(path.stem)
         key = out_name.casefold()
         if key in listed:
-            print(f"skipped (already in album): {path.name}")
+            print(f"skipped (already in album; rename it if it is a different photo): {path.name}")
             continue
         if key in taken:
             print(f"skipped (same output name as {taken[key]}): {path.name}")
             continue
         try:
             result = prepare_photo(path, out_dir, out_dir / "thumb")
+        except CannotWrite:
+            raise
         except Exception:  # damaged or unsupported content: keep going with the others
             print(f"skipped (cannot read image): {path.name}")
             continue
@@ -225,6 +246,10 @@ def main(argv: list[str] | None = None) -> int:
         added = prepare_album(args.src_dir, args.site_root, args.album, args.title, args.place, args.date)
     except ValueError as err:
         print(f"error: {err}", file=sys.stderr)
+        return 1
+    except CannotWrite as err:
+        print(f"error: {err}\nThe album list is unchanged: nothing was added. Run the same command again once this is solved.",
+              file=sys.stderr)
         return 1
     print(f"processed {len(added)} photo(s)" if added else "nothing was processed")
     return 0 if added else 2

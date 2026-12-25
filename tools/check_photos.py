@@ -31,6 +31,8 @@ GPS_IFD = 0x8825
 EXIF_IFD, INTEROP_IFD = 0x8769, 0xA005
 MARKERS = (b"gpslatitude", b"gpslongitude", b"gpslongtitude", b"gpsposition", b"gpsaltitude",
            b"gpscoordinates", b"exif:gps", b"geo:lat", b"iso6709")  # compared in lower case
+# XMP can say the same in words: photoshop:City, Iptc4xmpCore:Location, Iptc4xmpExt:LocationCreated ... under any prefix
+PLACE_MARKERS = (b":city", b":state", b":provincestate", b":country", b":location", b":sublocation", b":worldregion")
 NON_IMAGE_SUFFIXES = {".woff", ".woff2", ".ttf", ".otf", ".eot", ".js", ".mjs", ".map", ".json", ".svg",
                       ".css", ".html", ".txt", ".md", ".yml", ".yaml", ".xml"}
 MEDIA_SUFFIXES = {".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".webp", ".gif", ".tif", ".tiff", ".bmp", ".ico",
@@ -42,6 +44,7 @@ SIDECAR_SUFFIXES = {".gpx", ".kml", ".kmz", ".srt"}
 SIDECAR = "can hold a location (sidecar file)"
 UNSUPPORTED = "unsupported type, export as JPEG, PNG or WebP"
 HAS_GPS = "has a GPS position"
+NAMES_A_PLACE = "names a place"
 AFTER_END = "has data after the end of the picture"
 MAX_INFLATED = 50_000_000
 
@@ -50,14 +53,13 @@ class Reject(Exception):
     """The reason a file is not accepted."""
 
 
-def _has_marker(data: bytes) -> bool:
-    low = data.lower()
-    return any(marker in low for marker in MARKERS)
-
-
 def _no_marker(data: bytes) -> None:
-    if _has_marker(data):
+    """Raise Reject if a piece of metadata text gives a position or names a place."""
+    low = data.lower()
+    if any(marker in low for marker in MARKERS):
         raise Reject(HAS_GPS)
+    if any(marker in low for marker in PLACE_MARKERS):
+        raise Reject(NAMES_A_PLACE)
 
 
 # ---- EXIF ---------------------------------------------------------------------
@@ -194,7 +196,7 @@ MACOS_RESOURCES = {0x0404: 0, 0x0425: 16}  # resource id -> the only data length
 
 def _is_macos_app13(body: bytes) -> bool:
     """True if BODY is `Photoshop 3.0\\0` plus only the empty 0x0404 and 16-byte 0x0425 8BIM resources
-    that macOS writes. Any other resource (IPTC is 0x0404 with data) can name a place."""
+    that macOS writes, without names. Any other resource (IPTC is 0x0404 with data), or a name, can name a place."""
     if not body.startswith(PHOTOSHOP_ID):
         return False
     pos = len(PHOTOSHOP_ID)
@@ -202,8 +204,9 @@ def _is_macos_app13(body: bytes) -> bool:
         if body[pos:pos + 4] != b"8BIM" or pos + 7 > len(body):
             return False
         rid = struct.unpack_from(">H", body, pos + 4)[0]
-        pos += 6
-        pos += 1 + body[pos] + (1 + body[pos]) % 2  # Pascal name, padded to an even length
+        if body[pos + 6]:  # the length of its name
+            return False
+        pos += 8  # the empty name is padded to two bytes
         if pos + 4 > len(body):
             return False
         size = struct.unpack_from(">I", body, pos)[0]

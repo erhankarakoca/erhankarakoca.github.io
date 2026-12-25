@@ -200,7 +200,8 @@ def test_updates_albums_yml(src, site, capsys):
     assert album(site, src=src) == []
     assert (site / "_data/albums.yml").read_bytes() == before
     assert albums(site)[0]["photos"][0]["caption"] == "Galata at dusk"
-    assert "already in album" in capsys.readouterr().out
+    # camera names repeat, so it says what to do when it is another photo
+    assert "skipped (already in album; rename it if it is a different photo): a.jpg" in capsys.readouterr().out
 
 
 def test_second_run_adds_only_new_photos_in_filename_order(src, site):
@@ -260,7 +261,7 @@ def test_extensions_are_case_insensitive_and_hidden_files_ignored(src, site, cap
     make_plain_jpeg(src / "A.JPG")
     (src / ".DS_Store").write_bytes(b"x")
     (src / "._A.JPG").write_bytes(b"x")
-    (src / "sub").mkdir()
+    (src / ".hidden").mkdir()
     assert [e["file"] for e in album(site, src=src)] == ["A.jpg"]
     assert capsys.readouterr().out == ""
 
@@ -524,3 +525,57 @@ def test_other_folders_beside_the_site_are_fine(tmp_path):
     src.mkdir()
     make_plain_jpeg(src / "a.jpg")
     assert len(album(site, src=src)) == 1
+
+
+# ---- nothing is left out without a word, and a write error is not blamed on the photo ----------
+
+def test_photos_in_subfolders_are_mentioned(src, site, capsys):
+    make_plain_jpeg(src / "a.jpg")
+    (src / "day 2").mkdir()
+    make_plain_jpeg(src / "day 2" / "b.jpg")
+    assert [e["file"] for e in album(site, src=src)] == ["a.jpg"]
+    assert capsys.readouterr().out == "skipped (a folder: run the tool on it too, with the same --album): day 2\n"
+
+
+def test_a_folder_that_cannot_be_written_stops_the_run(src, site, capsys):
+    make_plain_jpeg(src / "a.jpg", size=(60, 40))
+    out = site / "assets" / "photos" / "istanbul"
+    out.mkdir(parents=True)
+    out.chmod(0o500)
+    try:
+        with pytest.raises(pp.CannotWrite, match="Permission denied"):
+            album(site, src=src)
+    finally:
+        out.chmod(0o700)
+    assert "cannot read image" not in capsys.readouterr().out
+    assert not (site / "_data").exists()
+
+
+def test_a_full_disk_is_reported_as_such(src, site, monkeypatch, capsys):
+    make_plain_jpeg(src / "a.jpg", size=(60, 40))
+    make_plain_jpeg(src / "b.jpg", size=(60, 40))
+
+    def no_space(self, *args, **kw):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(Image.Image, "save", no_space)
+    args = [str(src), "--album", "trip", "--title", "Trip", "--place", "Here", "--date", "2026-05", "--site-root", str(site)]
+    assert pp.main(args) == 1
+    captured = capsys.readouterr()
+    assert "a.jpg: No space left on device" in captured.err and "nothing was added" in captured.err
+    assert "cannot read image" not in captured.out
+    monkeypatch.undo()
+    assert pp.main(args) == 0   # with space again, the same command does it all
+    assert [p["file"] for p in albums(site)[0]["photos"]] == ["a.jpg", "b.jpg"]
+
+
+def test_a_list_that_cannot_be_written_is_reported_too(src, site, capsys):
+    make_plain_jpeg(src / "a.jpg", size=(60, 40))
+    (site / "_data").mkdir()
+    (site / "_data" / "albums.yml").write_text("[]\n")
+    (site / "_data").chmod(0o500)
+    try:
+        with pytest.raises(pp.CannotWrite, match="albums.yml: Permission denied"):
+            album(site, src=src)
+    finally:
+        (site / "_data").chmod(0o700)
+    assert (site / "_data" / "albums.yml").read_text() == "[]\n"

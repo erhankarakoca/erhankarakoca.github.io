@@ -177,7 +177,9 @@ below run with any `python3` (3.9 or newer).
 
 This writes web-sized copies without location data to `assets/photos/istanbul/` and lists them in
 `_data/albums.yml`. It takes JPEG, PNG and WebP files; iPhone HEIC files are skipped, so export them as JPEG
-first. Run it again with the same `--album` to add more photos (title, place and date are then not needed).
+first. Folders inside the folder are skipped too. Run it again with the same `--album` to add more photos (title,
+place and date are then not needed). A photo with the name of one already in the album is skipped, because cameras
+reuse names: rename it first if it is a different photo.
 
 In `_data/albums.yml` you may add a `caption:` to a photo, reorder photos or remove them. A photo removed from
 the list stays in `assets/photos/` (and on the site) until you delete both copies there, the one in `thumb/` too.
@@ -196,7 +198,8 @@ The hook checks what you commit. To run the checks by hand:
 python3 tools/check_photos.py assets
 ```
 
-No output means everything passed. Otherwise each refused file is listed with the reason.
+No output means everything passed. Otherwise each refused file is listed with the reason: a GPS position, the name of
+a city or street in its data, or something the check does not know.
 
 `check_photos.py` checks pictures (JPEG, PNG and WebP). **It accepts PDFs without scanning them**, so look
 inside a PDF's pictures yourself before adding it. It also does not look inside SVG or other text files that it
