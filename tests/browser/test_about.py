@@ -51,21 +51,59 @@ CHECK_CARDS = """
 """
 
 
-@pytest.mark.parametrize("width", [1280, 837, 360])
+@pytest.mark.parametrize("width", [1280, 837, 695, 640, 561, 402, 360])
 def test_contact_cards_fit(base_url_empty, open_page, width):
     page = open_page(base_url_empty + "/about/", width=width)
     assert page.evaluate(CHECK_CARDS) == []
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-def test_five_in_a_row_on_desktop(base_url_empty, open_page):
-    page = open_page(base_url_empty + "/about/", width=1280)
-    tops = page.evaluate("[...document.querySelectorAll('.contact a')].map(a=>Math.round(a.getBoundingClientRect().top))")
-    assert len(set(tops[:5])) <= 1  # a sixth card starts the next row
+# values as long as real ones, whatever the page holds: a 33-character address, and an ORCID of the widest digits
+REAL_CARDS = """() => { const values = { Email: 'firstname.lastname@example.edu.tr', GitHub: 'firstname-lastname', Scholar: 'Google Scholar', LinkedIn: 'in/firstname-lastname', ORCID: '0000-0000-0000-0000' };
+  const box = document.querySelector('.contact'); if (!box) return false;
+  box.innerHTML = Object.entries(values).map(([k, v]) => `<a${k === 'Email' ? ' class="wide"' : ''} href="#"><b>${k}</b><span>${v}</span></a>`).join(''); return true; }"""
+
+
+@pytest.mark.parametrize("width", [1280, 1024, 900, 837, 640, 561, 560, 402, 375, 360])
+def test_real_contact_values_stay_in_one_piece(base_url_empty, open_page, width):
+    page = open_page(base_url_empty + "/about/", width=width)
+    page.evaluate("document.fonts.ready.then(() => 1)")
+    if not page.evaluate(REAL_CARDS):
+        pytest.skip("About has no contact links")
+    assert page.evaluate(CHECK_CARDS) == []
+    lines = page.evaluate("""[...document.querySelectorAll('.contact a span')].map((s) => { const r = document.createRange(); r.selectNodeContents(s);
+      return [s.textContent, new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size]; })""")
+    assert [text for text, n in lines if n > 1] == []
+    # the five cards fill their rows: no hole, and Email is the wide one
+    cards = page.evaluate("""(() => { const g = document.querySelector('.contact').getBoundingClientRect(); return [...document.querySelectorAll('.contact a')].map((a) => { const r = a.getBoundingClientRect();
+      return [Math.round(r.top), r.left - g.left, g.right - r.right, r.width]; }); })()""")
+    for top in {c[0] for c in cards}:
+        row = [c for c in cards if c[0] == top]
+        assert min(c[1] for c in row) < 1 and min(c[2] for c in row) < 1, row
+    assert cards[0][3] > 1.9 * cards[1][3]
+
+
+def test_sections_fade_in_when_they_are_scrolled_to(base_url_empty, open_page):
+    page = open_page(base_url_empty + "/about/", width=375, height=600)
+    section = page.locator("#education")
+    assert section.bounding_box()["y"] > 600   # it starts below the window
+    page.wait_for_function("getComputedStyle(document.getElementById('education')).opacity === '0'")
+    section.scroll_into_view_if_needed()
+    page.wait_for_function("getComputedStyle(document.getElementById('education')).opacity === '1'")
+    assert page.errors == []
 
 
 @pytest.mark.parametrize("scheme", ["dark", "light"])
-def test_sections_visible_after_scroll_and_reduced_motion(base_url_empty, open_page, scheme):
-    page = open_page(base_url_empty + "/about/", color_scheme=scheme, reduced_motion=True)
-    assert page.evaluate("getComputedStyle(document.querySelector('section.area')).opacity") == "1"
+def test_sections_are_there_at_once_with_reduced_motion(base_url_empty, open_page, scheme):
+    page = open_page(base_url_empty + "/about/", width=375, height=600, color_scheme=scheme, reduced_motion=True)
+    assert page.locator("#education").bounding_box()["y"] > 600
+    assert page.evaluate("(() => { const c = getComputedStyle(document.getElementById('education')); return [c.opacity, c.transform, c.transitionDuration]; })()") == ["1", "none", "0s"]
     assert page.errors == []
+
+
+def test_a_degree_without_its_years_keeps_its_column(base_url_empty, open_page):
+    page = open_page(base_url_empty + "/about/")
+    left = "document.querySelector('.edu .deg').getBoundingClientRect().left"
+    before = page.evaluate(left)
+    page.evaluate("document.querySelector('.edu .yr').remove()")
+    assert page.evaluate(left) == before

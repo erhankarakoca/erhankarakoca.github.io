@@ -1,5 +1,6 @@
 import re
 import subprocess
+from html.parser import HTMLParser
 
 from bs4 import BeautifulSoup
 
@@ -56,6 +57,35 @@ def test_about_text(site_empty):
     assert s.select_one("#clock") is not None
     assert "your photo" not in s.get_text()
     assert "Mockup" not in s.get_text()
+
+
+class _Nesting(HTMLParser):
+    """Whether the elements of a piece of HTML open and close within it."""
+    VOID = {"img", "br", "hr", "input", "meta", "link", "wbr"}
+
+    def __init__(self, html: str):
+        super().__init__()
+        self.open, self.ok = [], True
+        self.feed(html)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        if tag not in self.VOID:
+            self.open.append(tag)
+
+    def handle_endtag(self, tag):
+        self.ok = self.ok and bool(self.open) and self.open.pop() == tag
+
+    def whole(self) -> bool:
+        return self.ok and not self.open
+
+
+def test_any_line_of_about_that_is_to_be_filled_in_can_be_deleted_instead():
+    """The README tells the owner so: every such line is one or more whole elements."""
+    source = (REPO / "about.html").read_text(encoding="utf-8").split("---", 2)[2]
+    assert _Nesting(source).whole(), "about.html has an element that is not closed, or closed twice"
+    to_fill = [line for line in source.split("\n") if re.search(r'class="ph"|href="#"|Photo placeholder', line)]
+    assert [line for line in to_fill if not _Nesting(line).whole()] == []
 
 
 def test_about_loads_its_own_css_and_js(site_empty):
