@@ -1,4 +1,6 @@
 title: "Erhan Karakoca"
+# named as the author in the feed and in link previews
+author: "Erhan Karakoca"
 url: "https://erhankarakoca.github.io"
 baseurl: ""
 repository: erhankarakoca/erhankarakoca.github.io

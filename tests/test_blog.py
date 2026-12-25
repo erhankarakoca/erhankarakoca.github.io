@@ -1,8 +1,9 @@
+import re
 from xml.etree import ElementTree
 
 import pytest
 
-from tests.conftest import _clean_copy, build, soup
+from tests.conftest import REPO, _clean_copy, build, soup
 
 EMPTY_TEXT = "No posts yet. The first one is on its way."
 TITLES = [
@@ -56,6 +57,45 @@ def test_feed(site_full):
     titles = [e.find("a:title", ns).text for e in entries]
     assert sorted(titles) == sorted(TITLES)
     assert "erhankarakoca.github.io/blog/2026/long/" in feed
+
+
+LINES = {  # address of a post -> its description
+    "/blog/2026/long/": "Opens the sample post page: headings, an equation, code and a figure.",
+    "/blog/2026/note/": "Short posts work too: a few paragraphs, a couple of minutes to read.",
+    "/blog/2026/turkish/": "Türkçe karakterler: İ, ı, ş, ğ, ü, ö, ç.",
+    "/blog/2025/old/": "One line on what the post is about.",
+}
+
+
+def test_link_previews_and_feed_use_the_description(site_full):
+    """One field does it all: the line in the list and under the title, link previews, search results and the feed."""
+    for path, line in LINES.items():
+        head = soup(site_full, path).head
+        assert head.find("meta", attrs={"name": "description"})["content"] == line
+        assert head.find("meta", property="og:description")["content"] == line
+        assert head.find("meta", attrs={"name": "author"})["content"] == "Erhan Karakoca"
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    feed = ElementTree.parse(site_full / "feed.xml").getroot()
+    entries = {e.find("a:link", ns).get("href").removeprefix("https://erhankarakoca.github.io"): e
+               for e in feed.findall("a:entry", ns)}
+    assert {path: e.find("a:summary", ns).text for path, e in entries.items()} == LINES
+    assert {e.find("a:author/a:name", ns).text for e in entries.values()} == {"Erhan Karakoca"}
+
+
+def test_the_example_post_in_the_readme_works(tmp_path):
+    text = (REPO / "README.md").read_text(encoding="utf-8").split("## Add a post", 1)[1]
+    example = re.search(r"```markdown\n(---\n.*?)\n```\n", text, re.S)[1]
+    src = _clean_copy(tmp_path / "src")
+    (src / "_posts" / "2026-12-20-my-first-post.md").write_text(example, encoding="utf-8")
+    site = build(src, tmp_path / "site")
+    row = soup(site, "/blog/").select_one("a.post")
+    assert row["href"] == "/blog/2026/my-first-post/"
+    assert row.h2.get_text() == "Channel estimation: a first note"
+    assert row.p.get_text() == "One line on what the post is about."
+    assert [t.get_text() for t in row.select(".tag")] == ["Wireless", "Machine learning"]
+    post = soup(site, row["href"])
+    assert post.head.find("meta", property="og:description")["content"] == row.p.get_text()
+    assert post.select_one('script[src*="katex"]') and post.select_one(".prose h2").get_text() == "A section"
 
 
 def test_math_only_where_asked(site_full):
@@ -113,9 +153,9 @@ def test_empty_state(site_empty):
 # --- front matter typed by hand: missing or odd fields must not break anything ---
 
 HAND_POSTS = {
-    "2026-01-04-blanks.md": '---\ntitle: "Blank things"\nsummary: ""\ntopics: ["", "Wireless", "  "]\n---\nSome words here.\n',
+    "2026-01-04-blanks.md": '---\ntitle: "Blank things"\ndescription: ""\ntopics: ["", "Wireless", "  "]\n---\nSome words here.\n',
     "2026-01-03-esc.md": ("---\ntitle: \"Q&A: \\\"quotes\\\" <b>bold</b> & 'single'\"\n"
-                          "summary: \"He said \\\"hi\\\" & <i>left</i>\"\n"
+                          "description: \"He said \\\"hi\\\" & <i>left</i>\"\n"
                           "topics: [\"R&D\", 'He said \"hi\"']\n---\nSome words here.\n"),
     "2026-01-02-str.md": "---\ntitle: \"Plain topic\"\ntopics: Wireless\n---\nSome words here.\n",
     "2026-01-01-bare.md": "---\ntitle: \"Bare post\"\n---\nSome words here.\n",

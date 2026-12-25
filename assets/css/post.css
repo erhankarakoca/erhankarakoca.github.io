@@ -17,9 +17,10 @@ article{min-width:0}
 article h1{font-size:clamp(34px,4.6vw,52px);font-weight:800;letter-spacing:-.033em;line-height:1.06;margin:10px 0 0;overflow-wrap:anywhere}
 .lead{font-size:19px;color:var(--fg);margin:18px 0 0;line-height:1.6}
 .tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
-.tag{font-size:12px;font-weight:700;color:var(--fg);background:rgba(var(--fg-rgb),.06);border-radius:999px;padding:3px 11px;text-decoration:none}
-.tag:hover{background:rgba(var(--fg-rgb),.12)}
-.rule{height:1px;background:var(--line);margin:30px 0 8px}
+/* scoped: KaTeX names an equation's number "tag" and a drawn bar "rule" too */
+.tags .tag{font-size:12px;font-weight:700;color:var(--fg);background:rgba(var(--fg-rgb),.06);border-radius:999px;padding:3px 11px;text-decoration:none}
+.tags .tag:hover{background:rgba(var(--fg-rgb),.12)}
+article>.rule{height:1px;background:var(--line);margin:30px 0 8px}
 
 /* reading text */
 .prose{font-size:18px;line-height:1.72;overflow-wrap:break-word}

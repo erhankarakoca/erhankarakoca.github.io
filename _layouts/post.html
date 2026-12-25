@@ -2,15 +2,15 @@
 layout: default
 ---
 {%- assign mins = content | strip_html | number_of_words | divided_by: 220 | at_least: 1 -%}
-{%- assign summary = page.summary | append: "" | strip -%}
+{%- assign description = page.description | append: "" | strip -%}
 {%- assign list_of_topics = page.topics | join: "|" | split: "|" -%}
 <div class="pgrid">
 <article>
   <a class="back" href="/blog/">← All posts</a>
   <div class="pmeta"><time datetime="{{ page.date | date: '%Y-%m-%d' }}">{{ page.date | date: "%b %-d, %Y" }}</time> · <b>{{ mins }} min read</b></div>
   <h1>{{ page.title | escape }}</h1>
-{%- if summary != "" %}
-  <p class="lead">{{ summary | escape }}</p>
+{%- if description != "" %}
+  <p class="lead">{{ description | escape }}</p>
 {%- endif %}
 {%- capture tags %}{% for t in list_of_topics %}{% assign tn = t | strip %}{% if tn != "" %}<a class="tag" href="/blog/">{{ tn | escape }}</a>{% endif %}{% endfor %}{% endcapture %}
 {%- if tags != "" %}

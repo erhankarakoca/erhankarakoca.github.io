@@ -56,7 +56,7 @@ The file starts with its "front matter", between two `---` lines, followed by th
 ```markdown
 ---
 title: "Channel estimation: a first note"
-summary: "One line on what the post is about."
+description: "One line on what the post is about."
 topics: [Wireless, Machine learning]
 math: true
 ---
@@ -67,7 +67,13 @@ The first paragraph.
 `##` headings make the "On this page" list.
 ```
 
-Only `title` is required. Put it in quotes, because a colon would otherwise break the front matter.
+Only `title` is required. Put it in quotes: a colon would otherwise break the front matter, and the build would stop
+and name the file and the line.
+
+`description` is one line of plain text, without equations. It is shown in the list and under the title, and it is
+what link previews and the RSS feed show. Without it, those two take the first paragraph as you typed it.
+
+**Use a short name only once a year.** With two posts called `notes` in 2026, one replaces the other without a word.
 
 **A post dated in the future stays hidden** until the site is built on or after that day. GitHub does not rebuild
 by itself: on the day, push something or run the workflow again (see [Publish](#publish)). To preview it before
@@ -77,7 +83,8 @@ then, use `bundle exec jekyll serve --future`.
 read its source on GitHub. Keep unfinished posts in `_drafts/` instead (make the folder, and leave the date out of
 the file name, for example `_drafts/my-first-post.md`). Git ignores that folder, so it stays on this computer and
 your pushes do not back it up. Preview drafts with `bundle exec jekyll serve --drafts`. When one is ready, move it
-into `_posts/` and put the date in its name.
+into `_posts/` and put the date in its name. This covers the text only: a draft's pictures in `assets/img/` are
+published with your next push, so keep them elsewhere until the post is ready.
 
 ### Equations
 
@@ -107,7 +114,8 @@ import numpy as np
 
 ### A figure with a caption
 
-Put the picture in `assets/img/` and write this HTML in the post, with empty lines around it:
+Put the picture in `assets/img/` (make the folder if it is not there yet) and write this HTML in the post, with empty
+lines around it:
 
 ```html
 <figure>

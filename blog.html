@@ -65,10 +65,10 @@ js:
   {%- assign tn = t | strip -%}
   {%- if tn != "" -%}{%- assign tags = tags | push: tn -%}{%- endif -%}
 {%- endfor -%}
-{%- assign summary = post.summary | append: "" | strip -%}
+{%- assign description = post.description | append: "" | strip -%}
 {%- assign mins = post.content | strip_html | number_of_words | divided_by: 220 | at_least: 1 %}
   <a class="post" href="{{ post.url }}" data-topics="{{ tags | join: '|' | escape }}"><div class="date">{{ post.date | date: "%b %-d" }}</div>
-    <div><h2>{{ post.title | escape }}</h2>{% if summary != "" %}<p>{{ summary | escape }}</p>{% endif %}<div class="meta">{% for t in tags %}<span class="tag">{{ t | escape }}</span>{% endfor %}<span>{{ mins }} min read</span></div></div>
+    <div><h2>{{ post.title | escape }}</h2>{% if description != "" %}<p>{{ description | escape }}</p>{% endif %}<div class="meta">{% for t in tags %}<span class="tag">{{ t | escape }}</span>{% endfor %}<span>{{ mins }} min read</span></div></div>
     <span class="arrow" aria-hidden="true">→</span></a>
 {%- endfor %}
 {%- endif %}

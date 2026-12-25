@@ -135,6 +135,21 @@ def test_table_cells_have_padding_and_header_is_stronger(base_url_odd, open_page
     assert page.evaluate("getComputedStyle(document.querySelector('.prose td')).borderBottomStyle") == "solid"
 
 
+def test_the_sites_own_classes_leave_equations_alone(base_url_odd, open_page):
+    # KaTeX names parts of an equation "tag" (its number) and "rule", as the post page does with its topics and its line
+    page = open_page(base_url_odd + ODD)
+    number = page.evaluate("""(() => { const t = document.querySelector('.katex .tag'), c = getComputedStyle(t), m = (e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+      return { text: t.textContent, background: c.backgroundColor, padding: c.padding, weight: c.fontWeight,
+        sameSize: c.fontSize === getComputedStyle(t.parentElement).fontSize, off: Math.abs(m(t) - m(t.closest('.katex-html').querySelector('.base'))) }; })()""")
+    assert number.pop("off") < 3   # on the equation's line
+    assert number == {"text": "(1)", "background": "rgba(0, 0, 0, 0)", "padding": "0px", "weight": "400", "sameSize": True}
+    assert page.evaluate("getComputedStyle(document.querySelector('.katex .rule')).margin") == "0px"
+    # the topics and the line keep their look
+    assert page.evaluate("getComputedStyle(document.querySelector('.tags .tag')).fontWeight") == "700"
+    assert page.evaluate("getComputedStyle(document.querySelector('.tags .tag')).padding") == "3px 11px"
+    assert page.evaluate("document.querySelector('article > .rule').getBoundingClientRect().height") == 1
+
+
 def test_toc_renders_maths_and_anchors_work(base_url_odd, open_page):
     page = open_page(base_url_odd + ODD)
     toc = page.locator("#toc")
