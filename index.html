@@ -12,21 +12,16 @@ js:
     module: true
 ---
 <section class="hero">
-  <canvas id="hero"></canvas>
-  <canvas id="gl"></canvas>
+  <canvas id="hero" aria-hidden="true"></canvas>
+  <canvas id="gl" aria-hidden="true"></canvas>
   <div class="wrap">
     {% include nav.html %}
     <div id="concepts" aria-hidden="true"></div>
-    <div class="intro" id="intro">
+    <main class="intro" id="intro">
       <div class="kicker">Physical layer · Satellites · Sensing · Spectrum</div>
       <h1>Machine learning for wireless</h1>
       <p>I'm Erhan Karakoca, a researcher building learning-based methods for the signal processing behind wireless links.</p>
       <div class="cta"><a class="main" href="/research/">Research interests →</a><a href="/blog/">Blog</a></div>
-    </div>
-  </div>
-  {%- comment -%} home.js writes the caption. The hidden copies keep room on phones for the longest one; they repeat CAPS in home.js. {%- endcomment %}
-  <div class="capfit"><p class="cap" id="cap"></p>
-    <span aria-hidden="true">The user is in Istanbul. Three satellites locate it by ranging and one steers a spot beam there, while data from a gateway hops across inter-satellite links that change as the satellites move and comes down the beam. Click or tap anywhere on the globe: the three satellites that locate that point each send it a signal, and you follow them down. Drag, or swipe sideways, to turn the globe.</span>
-    <span aria-hidden="true">At the receiver the three satellites’ signals arrive at once and run together with noise into one. A small neural network separates them, and each comes out clean in the complex plane as a helix in its satellite’s colour, with its I and Q values sliding along the axes and its Q shadow on the glass wall behind it. The globe button or Esc takes you back up.</span>
+    </main>
   </div>
 </section>

@@ -22,34 +22,34 @@ body{background:var(--bg)}
 .cta a.main{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
 .cta a.main:hover{background:var(--fg);border-color:var(--fg);color:var(--bg)}
 
-/* the caption: in the corner on wide screens; on phones below the text, in a grid cell that hidden copies of the 3D scene's
-   captions keep as tall as the longest one, so a change of caption never moves the scene */
-.cap{position:absolute;right:max(16px,calc((100% - 1100px)/2 + 16px));bottom:24px;z-index:2;font-size:12.5px;color:rgba(var(--fg-rgb),.5);max-width:330px;text-align:right;margin:0;transition:opacity .32s ease}
-.capfit{display:contents}
-.capfit>span{display:none}
 @media (max-width:700px){
   .hero{height:auto}
-  .hero .wrap{height:calc(max(900px,100svh) - 72px)}
+  /* the title, the sentence and both buttons fit on the first screen, with a scene of 200 px and more above them */
+  .hero .wrap{height:max(640px,calc(100svh - 24px))}
   .intro{margin:auto 0 0;padding-bottom:28px;max-width:none}
   .intro h1{font-size:36px}
   .intro p{font-size:15.5px;margin-top:12px}
   .cta{margin-top:18px}
-  .capfit{display:grid;position:relative;z-index:2;padding:0 16px 20px;font-size:12.5px}
-  .capfit>*{grid-area:1/1}
-  .capfit>span{display:block;visibility:hidden;pointer-events:none}
-  .cap{position:static;align-self:start;text-align:left;max-width:none}
 }
 
-/* the round button back to the globe, top right of the scene (home.js adds and places it) */
-.jback{position:absolute;z-index:3;width:44px;height:44px;padding:0;border-radius:50%;border:1px solid rgba(var(--fg-rgb),.24);background:rgba(10,16,38,.5);
-  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--fg);display:grid;place-items:center;cursor:pointer;opacity:0;transform:scale(.8);pointer-events:none;
-  box-shadow:0 0 0 rgba(0,0,0,0);transition:opacity .4s ease,transform .4s cubic-bezier(.2,.8,.2,1),border-color .2s,box-shadow .25s,color .2s}
-.jback.on{opacity:1;transform:none;pointer-events:auto}
+/* the round button, top right of the scene: down to the signals, or back up to the globe (home.js adds it and sets its label, icon and
+   height on the page). Without .on, while a dive or a return plays, it is away */
+.jback{position:absolute;right:16px;z-index:3;width:44px;height:44px;padding:0;border-radius:50%;border:1px solid rgba(var(--fg-rgb),.24);background:rgba(10,16,38,.5);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--fg);display:grid;place-items:center;cursor:pointer;visibility:hidden;opacity:0;transform:scale(.8);
+  box-shadow:0 0 0 rgba(0,0,0,0);transition:opacity .4s ease,transform .4s cubic-bezier(.2,.8,.2,1),visibility 0s .4s,border-color .2s,box-shadow .25s,color .2s}
+.jback.on{visibility:visible;opacity:1;transform:none;transition-delay:0s}
 .jback:hover{border-color:var(--acc);color:var(--acc-ink);box-shadow:0 0 22px -4px var(--acc)}
-.jback:focus-visible{outline:2px solid var(--acc-ink);outline-offset:3px}
 
 /* light theme: the day sky behind the scene, the same colours the scene's day pass paints */
 html[data-theme=light] .hero{background:radial-gradient(80% 75% at 72% 48%,#ffffff 0%,rgba(255,255,255,0) 70%),linear-gradient(180deg,#e9f0f8 0%,#dfe8f3 55%,#f6efe2 100%)}
 html[data-theme=light] .jback{background:rgba(255,255,255,.62);border-color:rgba(18,24,47,.22)}
 /* the flat scene (shown when 3D is not available) is turned into day by inverting it */
 html[data-theme=light] #hero{filter:invert(1) hue-rotate(180deg)}
+
+@media (prefers-reduced-motion:reduce){.jback{transition:none}}
+/* on paper: the text alone, without the scene and its sky */
+@media print{
+  .hero,html[data-theme] .hero{height:auto;background:none}
+  .hero .wrap{height:auto}
+  .hero canvas,.hero::after,.jback{visibility:hidden!important}  /* home.js sets it on the canvases */
+}

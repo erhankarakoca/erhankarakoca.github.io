@@ -213,17 +213,18 @@ def _browser():
 
 @pytest.fixture
 def open_page(_browser):
-    """Return open_page(url, width, height, color_scheme, reduced_motion, init_script) -> Page.
+    """Return open_page(url, width, height, color_scheme, reduced_motion, init_script, touch) -> Page.
 
     page.errors collects console errors and uncaught page errors. Pages close after the test.
     """
     contexts = []
 
-    def _open(url, width=1280, height=900, color_scheme="dark", reduced_motion=False, init_script=None):
+    def _open(url, width=1280, height=900, color_scheme="dark", reduced_motion=False, init_script=None, touch=False):
         context = _browser.new_context(
             viewport={"width": width, "height": height},
             color_scheme=color_scheme,
             reduced_motion="reduce" if reduced_motion else "no-preference",
+            has_touch=touch, is_mobile=touch,
         )
         contexts.append(context)
         if init_script:

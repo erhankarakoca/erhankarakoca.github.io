@@ -12,9 +12,12 @@ from tests.conftest import soup
 
 SCENES = ["sL", "sN", "sP", "sI", "sS"]
 TABS = ["A · Channel estimation", "B · Constellation recovery", "C · Neural receiver", "D · Constellation shaping"]
-# how each PHY description starts, and a label that only that PHY scene draws
-PHY = [("An OFDM resource grid", "frequency · subcarriers"), ("Carrier recovery", "after recovery"),
-       ("A neural receiver from the inside", "neural receiver"), ("Constellation shaping", "learned constellation")]
+# a label that only that PHY scene draws
+PHY = ["frequency · subcarriers", "after recovery", "neural receiver", "learned constellation"]
+# the one line under each scene
+LINES = ["The method behind all the other areas.", "Satellites that carry data and locate users on the ground.",
+         "Learned channel estimation, receivers and constellations.", "One base station that senses and communicates at once.",
+         "Finding and classifying signals and jammers in a busy band."]
 COASTLINES = "**/world-atlas-2.0.2/*"
 TALL = 3600   # a window this tall shows all five scenes at once
 
@@ -62,6 +65,12 @@ def show(page, scene):
     """Scroll to a scene and wait until it has drawn something."""
     page.locator("#" + scene).scroll_into_view_if_needed()
     page.wait_for_function(f"(id) => ({COLOURS})(id) > 100", arg=scene, timeout=10000)
+
+
+def pick_tab(page, i, **wait):
+    """Click PHY tab I and wait until its scene is there: the old one fades out (0), then the new one in (1)."""
+    page.click(f"#phyTabs button >> nth={i}")
+    page.wait_for_function("document.getElementById('sP').style.opacity === '1'", timeout=5000, **wait)
 
 
 def wait_drawn_text(page, text):
@@ -187,16 +196,14 @@ def test_phy_tabs(base_url_empty, open_page):
     page = open_page(base_url_empty + "/research/", init_script=RECORD)
     tabs = page.locator("#phyTabs button")
     assert tabs.all_inner_texts() == TABS
-    first = page.inner_text("#phyDesc")
-    assert first.startswith(PHY[0][0])
+    under = page.locator("section.area", has=page.locator("#sP")).locator(".desc")
     for i in (1, 2, 3, 0):
-        tabs.nth(i).click()
+        pick_tab(page, i)
         assert page.evaluate("[...document.querySelectorAll('#phyTabs button.on')].map((b) => b.dataset.i)") == [str(i)]
         assert page.evaluate("[...document.querySelectorAll('#phyTabs [aria-pressed=true]')].map((b) => b.dataset.i)") == [str(i)]
-        page.wait_for_function("(s) => document.getElementById('phyDesc').textContent.startsWith(s)", arg=PHY[i][0], timeout=5000)
         show(page, "sP")
-        wait_drawn_text(page, PHY[i][1])
-    assert page.inner_text("#phyDesc") == first
+        wait_drawn_text(page, PHY[i])
+        assert under.inner_text() == LINES[2]   # one line for all four
     assert page.errors == []
 
 
@@ -205,8 +212,8 @@ def test_no_dashes(site_empty, base_url_empty, open_page, scheme):
     page = open_page(base_url_empty + "/research/", height=TALL, color_scheme=scheme, init_script=RECORD)
     for i in (0, 1, 2, 3):
         if i:
-            page.click(f"#phyTabs button >> nth={i}")
-        wait_drawn_text(page, PHY[i][1])
+            pick_tab(page, i)
+        wait_drawn_text(page, PHY[i])
         page.wait_for_timeout(1000)
     assert set(page.evaluate("Object.keys(__draws)")) >= set(SCENES)
     assert page.evaluate("__dash") == []
@@ -234,8 +241,7 @@ def test_text_colours(base_url_empty, open_page):
         page = open_page(base_url_empty + "/research/", height=TALL, color_scheme=scheme, init_script=RECORD + COLOURED + STEPPED)
         page.wait_for_function("window.__coast", polling=50)
         for i in (1, 2):   # the PHY scenes with coloured words; 9 s in all, for the globe's second job and the first jammer
-            page.click(f"#phyTabs button >> nth={i}")
-            page.wait_for_function("(s) => document.getElementById('phyDesc').textContent.startsWith(s)", arg=PHY[i][0], timeout=5000, polling=50)
+            pick_tab(page, i, polling=50)
             page.evaluate("__step(280)")
         said[scheme] = {c: set(words) for c, words in page.evaluate("__said").items()}
         assert page.errors == []
@@ -380,7 +386,7 @@ def test_reduced_motion(base_url_empty, open_page):
     assert page.evaluate("__frames") == 0   # no animation loop
     # sections and tabs do not fade
     assert page.evaluate("[...document.querySelectorAll('section.area')].map((s) => getComputedStyle(s).opacity)") == ["1"] * 5
-    assert page.evaluate("""['section.area', '#sP', '#phyDesc'].map((s) => getComputedStyle(document.querySelector(s)).transitionDuration)
+    assert page.evaluate("""['section.area', '#sP'].map((s) => getComputedStyle(document.querySelector(s)).transitionDuration)
       .every((d) => /^0s(, 0s)*$/.test(d))""")
     # still scenes follow the theme too
     page.click("#themeBtn")
@@ -396,8 +402,7 @@ def test_reduced_motion_tabs(base_url_empty, open_page):
     others = [page.evaluate(PICTURE, s) for s in SCENES if s != "sP"]
     for i in (1, 2, 3):
         page.click(f"#phyTabs button >> nth={i}")
-        assert page.inner_text("#phyDesc").startswith(PHY[i][0])   # at once, no fade
-        assert page.evaluate("(s) => __text.sP.some((x) => x.includes(s))", PHY[i][1])
+        assert page.evaluate("(s) => __text.sP.some((x) => x.includes(s))", PHY[i])   # at once, no fade
         assert page.evaluate(COLOURS, "sP") > 100
         seen.add(page.evaluate(PICTURE, "sP"))
     assert len(seen) == 4
@@ -497,8 +502,7 @@ def test_coastlines_missing(base_url_empty, open_page):
     show(page, "sN")
     before = page.evaluate(PICTURE, "sN")
     page.wait_for_function(f"(was) => ({PICTURE})('sN') !== was", arg=before, timeout=5000)
-    page.click("#phyTabs button >> nth=1")
-    page.wait_for_function("(s) => document.getElementById('phyDesc').textContent.startsWith(s)", arg=PHY[1][0], timeout=5000)
+    pick_tab(page, 1)
     assert [e for e in page.errors if "Failed to load resource" not in e] == []
 
 
@@ -561,6 +565,19 @@ def test_day_land_follows_the_coastlines(base_url_empty, open_page):
     assert page.errors == []
 
 
+def test_counts_read_well(base_url_empty, open_page):
+    # "1 user", "2 users": every text that the scenes with counts draw in a minute, run by hand
+    page = open_still(open_page, base_url_empty, more_script=SEEDED)
+    said = page.evaluate("""() => { const c = document.createElement('canvas'), x = c.getContext('2d'), said = {}; c.id = 'probe'; c.width = 1068; c.height = 428;
+      for (const make of [citySim, specSim, globeSim]) for (const w of [1068, 343]) { const sim = make(); sim.resize(w, 428);
+        for (let n = 1; n <= 3600; n++) { sim.step(1 / 60, n / 60); if (n % 20 === 0) { x.clearRect(0, 0, 1068, 428); sim.draw(x, w, 428, n / 60); for (const s of __text.probe) said[s] = 1; } } }
+      return Object.keys(said); }""")
+    counted = {m[0] for s in said for m in re.finditer(r"\b\d+ (users?|targets?|reflected paths?|free channels?|hops?|satellites?)\b", s)}
+    wrong = {c for c in counted if (c.split()[0] == "1") == c.endswith("s")}
+    assert wrong == set()
+    assert {"1 user", "2 users", "1 target", "1 reflected path", "0 reflected paths"} <= counted, counted
+
+
 def test_everything_is_self_hosted(base_url_empty, open_page):
     page = open_page(base_url_empty + "/404.html")
     urls = []
@@ -579,6 +596,14 @@ def test_page_text_and_licences(site_empty):
     assert [n.get_text() for n in s.select(".scene .label .n")] == \
         ["01 · AI/ML", "02 · NTN", "03 · PHY", "04 · ISAC", "05 · SPECTRUM"]
     assert [c["id"] for c in s.select(".scene canvas")] == SCENES
+    # little text: the title, and one line under each scene
+    assert [p.get_text() for p in s.select("main p")] == LINES
+    assert len(s.select("header.page > *")) == 2
+    # for screen readers each scene is a picture, named by its area and described by its line
+    for canvas, line in zip(s.select(".scene canvas"), LINES):
+        assert canvas["role"] == "img"
+        assert s.find(id=canvas["aria-labelledby"]) is canvas.parent.h2
+        assert s.find(id=canvas["aria-describedby"]).get_text() == line
     assert [b.get_text() for b in s.select("#phyTabs button")] == TABS
     assert not re.search("mockup|previous B", s.get_text(), re.I)
     assert len(s.select("nav.top")) == 1 and len(s.select("footer")) == 1

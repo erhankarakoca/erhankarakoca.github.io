@@ -12,8 +12,10 @@
 html[data-theme=light]{--bg:#f6f3ec;--fg:#12182f;--fg-rgb:18,24,47;--bg-rgb:246,243,236;--muted:rgba(18,24,47,.64);--line:rgba(18,24,47,.13);
   --acc-ink:#a3600c;--acc2-ink:#c2185b;--ice:#1f86c9;--glow:#fffaf0;color-scheme:light}
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(70% 520px at 78% 0%,var(--glow) 0%,rgba(var(--bg-rgb),0) 100%),var(--bg);background-repeat:no-repeat;background-color:var(--bg);color:var(--fg);font-family:Manrope,system-ui,sans-serif;line-height:1.55}
+body{margin:0;min-height:100vh;min-height:100svh;background:radial-gradient(70% 520px at 78% 0%,var(--glow) 0%,rgba(var(--bg-rgb),0) 100%),var(--bg);background-repeat:no-repeat;background-color:var(--bg);color:var(--fg);font-family:Manrope,system-ui,sans-serif;line-height:1.55}
 a{color:inherit}
+/* the same ring around everything the keyboard can reach */
+:focus-visible{outline:2px solid var(--acc-ink);outline-offset:3px}
 .wrap{max-width:1100px;margin:0 auto;padding:0 16px}
 
 /* menu */
@@ -30,11 +32,12 @@ nav .links .sm{display:none}
 /* theme switch: sun in the dark theme, moon in the light theme */
 .theme{flex:none;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--fg);display:grid;place-items:center;cursor:pointer;padding:0;transition:border-color .2s,background .2s}
 .theme:hover{border-color:var(--muted)}
-.theme:focus-visible{outline:2px solid var(--acc-ink);outline-offset:3px}
 .theme svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .theme .i-sun circle{fill:currentColor;stroke:none}
 .theme .i-moon path{fill:currentColor;stroke:none}
 html[data-theme=dark] .theme .i-moon,html[data-theme=light] .theme .i-sun{display:none}
+/* with scripts off no theme is set and the switch could do nothing */
+html:not([data-theme]) .theme{display:none}
 /* narrow: brand and switch on the first row, the menu on its own row below */
 @media (max-width:720px){.theme{order:1}nav .links{order:2;flex-basis:100%}}
 
@@ -42,15 +45,30 @@ html[data-theme=dark] .theme .i-moon,html[data-theme=light] .theme .i-sun{displa
 html.theme-switching *,html.theme-switching *::before,html.theme-switching *::after{transition:none!important}
 
 /* shared pieces */
+header.page{padding:34px 0 6px}
+header.page h1{font-size:clamp(36px,5.4vw,60px);font-weight:800;letter-spacing:-.035em;margin:6px 0 0;line-height:1.02}
+header.page p{color:var(--muted);max-width:620px;font-size:17px;margin:12px 0 0}
 .kicker{font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--acc-ink)}
 /* placeholder text: replace with your own words */
 .ph{background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--fg);border-radius:5px;padding:0 5px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .chip{font:inherit;font-size:13.5px;font-weight:600;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:999px;padding:6px 13px;cursor:pointer;transition:color .2s,border-color .2s,background .2s}
 .chip:hover{color:var(--fg);border-color:var(--muted)}
 .chip.on{color:var(--bg);background:var(--fg);border-color:var(--fg)}
-.chip span{font-weight:500;opacity:.7;margin-left:5px;font-variant-numeric:tabular-nums}
+.chip span{font-weight:500;margin-left:5px;font-variant-numeric:tabular-nums}
+.chip.on span{opacity:.75}
 .empty{padding:60px 0 40px;text-align:center}
 .empty b{display:block;font-size:22px;font-weight:800;letter-spacing:-.02em}
 .empty span{display:block;color:var(--muted);margin-top:6px}
 footer{color:var(--muted);padding:10px 0 70px;font-size:14px}
 footer a{color:var(--fg)}
+
+/* on paper, and saved as PDF: the light theme's ink on white, whatever the theme on the screen. Pictures with a background of
+   their own keep it (print-color-adjust: exact), in the pages' own styles */
+@media print{
+  :root,html[data-theme]{--bg:#fff;--bg-rgb:255,255,255;--fg:#12182f;--fg-rgb:18,24,47;--muted:rgba(18,24,47,.72);--line:rgba(18,24,47,.2);
+    --acc-ink:#a3600c;--acc2-ink:#c2185b;--glow:#fff;color-scheme:light}
+  /* no fades, or the colours above are caught halfway; no shadows, some PDF viewers show them as grey boxes */
+  *,*::before,*::after{transition:none!important;box-shadow:none!important;text-shadow:none!important}
+  .theme,.chip{display:none}
+  footer{padding-bottom:0}
+}

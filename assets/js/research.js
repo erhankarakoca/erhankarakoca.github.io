@@ -29,6 +29,7 @@ const sm=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u);};
 function randn(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
 function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
 const FONT='600 11px Manrope, sans-serif';
+const count=(n,one)=>`${n} ${one}${n===1?'':'s'}`;   // "1 user", "2 users"
 function P(cam,x,y,z){const cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
   const X=x*cy+z*sy,Z0=-x*sy+z*cy,Y=y*cp+Z0*sp,Z=-y*sp+Z0*cp,k=cam.f/(cam.f+Z);return {x:cam.cx+X*k*cam.s,y:cam.cy-Y*k*cam.s,z:Z,k,X,Y};}
 
@@ -46,6 +47,8 @@ function mount(id,sim){
     if(sim.hover&&!STILL){const r=frame.getBoundingClientRect();sim.hover((e.clientX-r.left)/r.width*2-1,(e.clientY-r.top)/r.height*2-1);}});
   frame.addEventListener('pointerleave',()=>{if(sim.hover)sim.hover(0,0);});
   new ResizeObserver(resize).observe(canvas);resize();
+  // before printing: a scene that was never on the screen has drawn nothing yet, so run it to a still moment
+  addEventListener('beforeprint',still);
   if(STILL){addEventListener('sim-redraw',draw);return api;}
   new IntersectionObserver(es=>{visible=es[es.length-1].isIntersecting}).observe(canvas);
   // a frame's time can lie before the moment its scene was mounted (slow start), so dt is kept from going below 0
@@ -221,7 +224,7 @@ function globeSim(){
         ctx.font='700 12px Manrope, sans-serif';
         for(const [c,q] of [[route.a,pts[0]],[route.b,pts[pts.length-1]]]){const pr=(t*.9)%1;ctx.strokeStyle=C(acc2,(1-pr)*fade);ctx.beginPath();ctx.arc(q.x,q.y,3+pr*12,0,Math.PI*2);ctx.stroke();
           ctx.fillStyle=C(acc2,fade);ctx.beginPath();ctx.arc(q.x,q.y,3,0,Math.PI*2);ctx.fill();ctx.fillStyle=C(fg,.95*fade);htext(ctx,c.n,q.x+8,q.y-8);}
-        steps(ctx,['uplink','inter-satellite hops','downlink'],lead===0?0:lead>=seg.length-1?2:1,`${route.a.n} → ${route.b.n}   ·   ${route.path.length-1} hops through the constellation`,w);
+        steps(ctx,['uplink','inter-satellite hops','downlink'],lead===0?0:lead>=seg.length-1?2:1,`${route.a.n} → ${route.b.n}   ·   ${count(route.path.length-1,'hop')} through the constellation`,w);
       }
       // localization: the user terminal cooperates, so each satellite measures its range to it (round-trip time); each range is a circle on the ground
       if(loc){const age=t-loc.t0,fade=Math.max(0,Math.min(1,age*2,(LOCD-age)*2,sight(loc.v))),v=loc.v,tq=P(cam,...v),st=age<1.4?0:age<4.4?1:2;
@@ -243,7 +246,7 @@ function globeSim(){
           ctx.strokeStyle=C(WH,fa);ctx.beginPath();ctx.moveTo(eq.x-5,eq.y);ctx.lineTo(eq.x+5,eq.y);ctx.moveTo(eq.x,eq.y-5);ctx.lineTo(eq.x,eq.y+5);ctx.stroke();}
         ctx.fillStyle=C(acc2,fade);ctx.beginPath();ctx.arc(tq.x,tq.y,3,0,TAU);ctx.fill();
         ctx.font='700 12px Manrope, sans-serif';ctx.fillStyle=C(fg,.95*fade);htext(ctx,st<2?'user terminal':'terminal located',tq.x+10,tq.y-10);
-        steps(ctx,['terminal transmits','ranging from satellites','position fix'],st,km===null?'a user terminal on the ground sends a ranging signal   ·   the satellites overhead reply':`${n} satellites ranging   ·   each range is a circle on the ground   ·   position error ${km<10?km.toFixed(1):Math.round(km)} km`,w);
+        steps(ctx,['terminal transmits','ranging from satellites','position fix'],st,km===null?'a user terminal on the ground sends a ranging signal   ·   the satellites overhead reply':`${count(n,'satellite')} ranging   ·   each range is a circle on the ground   ·   position error ${km<10?km.toFixed(1):Math.round(km)} km`,w);
       }
       // which of the two jobs is running
       ctx.font='700 11px Manrope, sans-serif';ctx.textAlign='right';
@@ -388,7 +391,7 @@ function citySim(){
         let k=L.o.lc!=null&&free(cs[L.o.lc])?L.o.lc:cs.findIndex(free);if(k<0)k=0;L.o.lc=k;const x=L.q[0]+cs[k][0],y=L.q[1]+cs[k][1];placed.push([x,y-10,lw,14]);
         ctx.fillStyle=C(fg,.92*L.a);htext(ctx,L.txt,x,y);}
       const ly=legend(ctx,acc,acc2,fg,w);ctx.font='600 11px Manrope, sans-serif';ctx.fillStyle=C(fg,.6);
-      wrapText(ctx,`one waveform · ${nTrack} targets tracked · ${nUe} users served at ${Math.round(rateSum/Math.max(1,nUe))} Mb/s avg · ${refl.length} reflected paths`,20,ly,w-40,16);
+      wrapText(ctx,`one waveform · ${count(nTrack,'target')} tracked · ${count(nUe,'user')} served at ${Math.round(rateSum/Math.max(1,nUe))} Mb/s avg · ${count(refl.length,'reflected path')}`,20,ly,w-40,16);
     }
   };
 }
@@ -896,7 +899,7 @@ function specSim(){
       const REACT={tone:'the tone sits on user B, so user B moves to a free channel',barrage:'users inside the jammed block move out of it',sweep:'a sweep crosses every channel, so links switch to robust coding instead of moving',pulsed:'transmissions are timed into the gaps between the pulses'};
       const l1=nar?['a learned detector labels every signal in the band','something new is on the air',`classified: ${k} jammer`,REACT[k]||''][st]
         :['a receiver listens to 100 MHz of spectrum; a learned detector labels every signal it sees','energy where nothing is scheduled: something new is on the air',`classified as a ${k} jammer from its shape in time and frequency`,REACT[k]||''][st];
-      const l2=st<2?`${users.filter(u=>u.on).length} users + 1 IoT carrier   ·   ${nFree} free channels`:`${k} jammer · ${conf} % · ${band}`;
+      const l2=st<2?`${count(users.filter(u=>u.on).length,'user')} + 1 IoT carrier   ·   ${count(nFree,'free channel')}`:`${k} jammer · ${conf} % · ${band}`;
       const yy=steps(ctx,['listen','detect','classify','react'],st,[l1,l2],w);
       if(!nar){ctx.font='600 11px Manrope, sans-serif';const items=[[acc2,'users'],[WH,'unknown'],[acc,'jammer'],[fg,'free']];let x=20;
         for(const [c,s] of items){ctx.fillStyle=C(c,c===fg?.25:.85);ctx.fillRect(x,yy-8,12,5);x+=17;ctx.fillStyle=C(fg,.55);htext(ctx,s,x,yy-3);x+=ctx.measureText(s).width+16;}}
@@ -904,11 +907,7 @@ function specSim(){
   };
 }
 
-const PHY=[
-  [ofdmSim,'An OFDM resource grid: pilots measure the channel at a few points, plain interpolation gets it roughly right, and a learned estimator recovers the full channel surface. The faster the user moves, the more the channel changes between pilots.'],
-  [symRecSim,'Carrier recovery, symbol by symbol: a frequency offset spins the received 16-QAM constellation into rings, with phase noise, fading and noise on top. A small recurrent neural network estimates the carrier phase, frequency offset and gain, first from known pilot symbols and then from its own decisions, and each symbol lands back on its grid point.'],
-  [nnRxSim,'A neural receiver from the inside: each received symbol goes into the network together with the pilots, activations flow through the hidden layers, and out comes one soft bit (log-likelihood ratio) per bit: its sign is the bit, its size is how sure the network is.'],
-  [shapeSim,'Constellation shaping: training starts from standard 16-QAM. Phase noise smears every point along its circle, so end-to-end learning moves the points until the smears stop overlapping, and symbol errors drop.']];
+const PHY=[ofdmSim,symRecSim,nnRxSim,shapeSim];   // in the order of the tabs
 mount('sL',lossSim());
 mount('sN',globeSim());
 const phyM=mount('sP',ofdmSim());
@@ -918,10 +917,10 @@ mount('sS',specSim());
 if(STILL&&document.fonts)document.fonts.addEventListener('loadingdone',redraw);
 // switching PHY scenes: fade out, swap, fade back in (at once with reduced motion)
 document.getElementById('phyTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.classList.contains('on'))return;
-  const [sim,text]=PHY[+b.dataset.i],cv=document.getElementById('sP'),dsc=document.getElementById('phyDesc'),show=()=>{phyM.swap(sim());dsc.textContent=text;};
+  const sim=PHY[+b.dataset.i],cv=document.getElementById('sP');
   document.querySelectorAll('#phyTabs button').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b);});
-  if(STILL){show();return;}
-  cv.style.opacity=0;dsc.style.opacity=0;setTimeout(()=>{show();cv.style.opacity=1;dsc.style.opacity=1;},230);});
+  if(STILL){phyM.swap(sim());return;}
+  cv.style.opacity=0;setTimeout(()=>{phyM.swap(sim());cv.style.opacity=1;},230);});
 // sections ease in as they scroll into view (research.css; not with reduced motion)
 {document.documentElement.classList.add('js');
   const secs=document.querySelectorAll('section.area'),show=el=>el.classList.add('in');

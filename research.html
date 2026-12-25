@@ -13,37 +13,36 @@ js:
 <header class="page">
   <div class="kicker">Research</div>
   <h1>Research interests</h1>
-  <p>Machine learning for wireless systems, across five areas I work in. Each scene shows the core idea of an area, not a specific project. Drag the globe and the landscape to turn them.</p>
 </header>
 
 <section class="area">
-  <div class="scene" data-drag><canvas id="sL"></canvas>
-    <div class="label"><div class="n">01 · AI/ML</div><h2>Learning &amp; optimization</h2></div></div>
-  <div class="desc"><p>The method behind everything below. Three optimizers start side by side on the same loss surface and each finds its own way down.</p></div>
+  <div class="scene" data-drag><canvas id="sL" role="img" aria-labelledby="hL" aria-describedby="dL"></canvas>
+    <div class="label"><div class="n">01 · AI/ML</div><h2 id="hL">Learning &amp; optimization</h2></div></div>
+  <div class="desc"><p id="dL">The method behind all the other areas.</p></div>
 </section>
 
 <section class="area">
-  <div class="scene" data-drag><canvas id="sN"></canvas>
-    <div class="label"><div class="n">02 · NTN</div><h2>Non-terrestrial networks</h2></div></div>
-  <div class="desc"><p>Satellite constellations do two jobs here. They carry data from city to city across inter-satellite links, including THz links, and they locate a user terminal on the ground: each satellite measures its range to the terminal, and the range circles cross at its position.</p></div>
+  <div class="scene" data-drag><canvas id="sN" role="img" aria-labelledby="hN" aria-describedby="dN"></canvas>
+    <div class="label"><div class="n">02 · NTN</div><h2 id="hN">Non-terrestrial networks</h2></div></div>
+  <div class="desc"><p id="dN">Satellites that carry data and locate users on the ground.</p></div>
 </section>
 
 <section class="area">
   <div class="tabs" id="phyTabs">PHY scenes:
     <button type="button" class="on" data-i="0" aria-pressed="true">A · Channel estimation</button><button type="button" data-i="1" aria-pressed="false">B · Constellation recovery</button><button type="button" data-i="2" aria-pressed="false">C · Neural receiver</button><button type="button" data-i="3" aria-pressed="false">D · Constellation shaping</button></div>
-  <div class="scene"><canvas id="sP"></canvas>
-    <div class="label"><div class="n">03 · PHY</div><h2>Physical layer</h2></div></div>
-  <div class="desc"><p id="phyDesc">An OFDM resource grid: pilots measure the channel at a few points, plain interpolation gets it roughly right, and a learned estimator recovers the full channel surface. The faster the user moves, the more the channel changes between pilots.</p></div>
+  <div class="scene"><canvas id="sP" role="img" aria-labelledby="hP" aria-describedby="dP"></canvas>
+    <div class="label"><div class="n">03 · PHY</div><h2 id="hP">Physical layer</h2></div></div>
+  <div class="desc"><p id="dP">Learned channel estimation, receivers and constellations.</p></div>
 </section>
 
 <section class="area">
-  <div class="scene"><canvas id="sI"></canvas>
-    <div class="label"><div class="n">04 · ISAC</div><h2>Integrated sensing &amp; communication</h2></div></div>
-  <div class="desc"><p>One base station, two jobs: its beam senses the cars and the drone it sweeps over (echoes come back), while it streams data to connected users, whose signal also arrives by reflections off the buildings.</p></div>
+  <div class="scene"><canvas id="sI" role="img" aria-labelledby="hI" aria-describedby="dI"></canvas>
+    <div class="label"><div class="n">04 · ISAC</div><h2 id="hI">Integrated sensing &amp; communication</h2></div></div>
+  <div class="desc"><p id="dI">One base station that senses and communicates at once.</p></div>
 </section>
 
 <section class="area">
-  <div class="scene"><canvas id="sS"></canvas>
-    <div class="label"><div class="n">05 · SPECTRUM</div><h2>Sensing &amp; jamming detection</h2></div></div>
-  <div class="desc"><p>A receiver listens to the whole band. A learned detector labels every signal it sees, notices interference as soon as it appears, tells what kind of jammer it is (tone, sweep, barrage or pulsed), and users move out of its way where they can.</p></div>
+  <div class="scene"><canvas id="sS" role="img" aria-labelledby="hS" aria-describedby="dS"></canvas>
+    <div class="label"><div class="n">05 · SPECTRUM</div><h2 id="hS">Sensing &amp; jamming detection</h2></div></div>
+  <div class="desc"><p id="dS">Finding and classifying signals and jammers in a busy band.</p></div>
 </section>

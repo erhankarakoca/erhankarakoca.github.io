@@ -10,9 +10,8 @@ import pytest
 from tests.conftest import soup
 
 READY = "() => window.__sim && window.__sim.gl && G3.land"
-JOURNEY = "At the receiver the three satellites’ signals arrive at once"
-GLOBE = "The user is in Istanbul."
-SKY = "A satellite sends symbols down to a ground station."
+# the round button on the globe and in the signal view
+DOWN, UP = "Follow the signals down", "Back to the globe"
 # the brightness of the pixel of #gl at (10, 10): sky in both themes
 LUM = """() => { const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d');
   x.drawImage(document.getElementById('gl'), 10, 10, 1, 1, 0, 0, 1, 1); const [r, g, b] = x.getImageData(0, 0, 1, 1).data;
@@ -34,8 +33,30 @@ def open_home(open_page, base, **kw):
     return page
 
 
-def wait_caption(page, start, timeout=1000):
-    page.wait_for_function("(s) => document.getElementById('cap').textContent.startsWith(s)", arg=start, timeout=timeout)
+def wait_button(page, label):
+    """The round button is there and says LABEL. With None it is away: it cannot be seen, clicked or focused."""
+    if label:
+        page.wait_for_function("""(label) => { const b = document.querySelector('.jback'), c = getComputedStyle(b);
+          return b.getAttribute('aria-label') === label && c.visibility === 'visible' && c.opacity === '1' && !b.inert; }""", arg=label, timeout=5000)
+        assert page.locator(".jback svg[aria-hidden=true]").count() == 1
+    else:
+        page.wait_for_function("""() => { const b = document.querySelector('.jback'), had = document.activeElement; b.focus(); const got = document.activeElement === b;
+          if (got) had.focus(); return b.inert && !got && getComputedStyle(b).visibility === 'hidden'; }""", timeout=5000)
+
+
+def centre(page):
+    """The middle of the scene, where the round button dives, in the window's coordinates."""
+    return page.evaluate("""() => { const c = document.getElementById('hero'), z = layout(c).Z, r = c.getBoundingClientRect(); return [r.left + (z.x0 + z.x1) / 2, r.top + (z.y0 + z.y1) / 2]; }""")
+
+
+def stage(page):
+    return page.evaluate("window.__sim.dbg().stage")
+
+
+def advance(page, seconds):
+    """Run the scene on without drawing, then let the page itself draw a few frames of that moment."""
+    page.evaluate("(s) => { for (let i = 0; i < s * 60; i++) window.__sim.step(1 / 60); }", seconds)
+    page.evaluate("() => new Promise((r) => { let n = 3; (function f() { n-- ? requestAnimationFrame(f) : r(1); })(); })")
 
 
 def test_no_errors_and_no_concept_buttons(base_url_empty, open_page):
@@ -46,7 +67,9 @@ def test_no_errors_and_no_concept_buttons(base_url_empty, open_page):
     assert page.locator("#concepts button").count() == 0
     assert page.evaluate(SHOWN, "gl") and not page.evaluate(SHOWN, "hero")
     assert page.evaluate(COLOURS, "gl") > 100
-    wait_caption(page, GLOBE)
+    # screen readers hear about the text and the round button, not about the pictures
+    assert page.evaluate("[...document.querySelectorAll('.hero canvas')].map((c) => c.getAttribute('aria-hidden'))") == ["true", "true"]
+    wait_button(page, DOWN)
 
 
 def test_day_and_night(base_url_empty, open_page):
@@ -70,16 +93,98 @@ def test_day_and_night(base_url_empty, open_page):
 def test_dive(base_url_empty, open_page):
     page = open_home(open_page, base_url_empty)
     assert page.evaluate(DIVE, [12]) == {"ok": True, "ok2": None, "stage": "helix"}
-    wait_caption(page, JOURNEY)
-    assert page.locator(".jback.on").count() == 1
+    wait_button(page, UP)
     assert page.errors == []
 
 
 def test_dive_and_back_up(base_url_empty, open_page):
     page = open_home(open_page, base_url_empty)
     assert page.evaluate(DIVE, [12, 16.5]) == {"ok": True, "ok2": True, "stage": "globe"}
-    wait_caption(page, GLOBE)
-    assert page.locator(".jback.on").count() == 0
+    wait_button(page, DOWN)
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+@pytest.mark.parametrize("by", ["mouse", "touch", "keyboard", "button"])
+def test_down_and_back_as_a_visitor(base_url_empty, open_page, by, scheme):
+    """The whole way with real input, drawn by the page's own loop: the globe, the dissolve, the signals, and back."""
+    phone = by == "touch"
+    page = open_home(open_page, base_url_empty, width=402 if phone else 760, height=730 if phone else 640, color_scheme=scheme, touch=phone)
+    focused = "document.activeElement.classList.contains('jback')"
+    wait_button(page, DOWN)
+    if by == "mouse":
+        page.mouse.click(*centre(page))
+    elif by == "touch":
+        page.touchscreen.tap(*centre(page))
+    elif by == "button":
+        page.click(".jback")
+    else:
+        for _ in range(12):
+            page.keyboard.press("Tab")
+            if page.evaluate(focused):
+                break
+        assert page.evaluate(focused)
+        page.keyboard.press("Enter")
+    page.wait_for_function("window.__sim.dbg().stage === 'in'", timeout=5000)
+    wait_button(page, None)
+    advance(page, 3.1 - page.evaluate("window.__sim.dbg().J.u"))   # in the middle of the dissolve
+    assert stage(page) == "in" and page.evaluate(COLOURS, "gl") > 100
+    advance(page, 2.2)
+    assert stage(page) == "helix" and page.evaluate(COLOURS, "gl") > 100
+    wait_button(page, UP)
+    # the focus came back to the button if it was used, with a ring for the keyboard only
+    assert page.evaluate(focused) == (by in ("keyboard", "button"))
+    assert page.evaluate(f"{focused} && document.activeElement.matches(':focus-visible')") == (by == "keyboard")
+    if by == "keyboard":
+        page.keyboard.press("Enter")
+    elif by == "mouse":
+        page.keyboard.press("Escape")
+    elif by == "touch":
+        page.tap(".jback")
+    else:
+        page.click(".jback")
+    page.wait_for_function("window.__sim.dbg().stage === 'out'", timeout=5000)
+    wait_button(page, None)
+    advance(page, 1.5 - page.evaluate("window.__sim.dbg().J.u"))
+    assert stage(page) == "out" and page.evaluate(COLOURS, "gl") > 100
+    advance(page, 2.5)
+    assert stage(page) == "globe" and page.evaluate(COLOURS, "gl") > 100
+    wait_button(page, DOWN)
+    assert page.evaluate(focused) == (by != "mouse")
+    # the globe goes on turning
+    page.wait_for_function("(was) => window.__sim.dbg().gT > was + .2", arg=page.evaluate("window.__sim.dbg().gT"), timeout=20000)
+    assert page.errors == []
+
+
+def test_the_button_leaves_the_focus_where_the_visitor_took_it(base_url_empty, open_page):
+    page = open_home(open_page, base_url_empty, width=760, height=640)
+    wait_button(page, DOWN)
+    page.focus(".jback")
+    page.keyboard.press("Enter")
+    page.wait_for_function("window.__sim.dbg().stage === 'in'")
+    page.focus(".cta a.main")   # the visitor moves on while the dive plays
+    advance(page, 5.2)
+    wait_button(page, UP)
+    assert page.evaluate("document.activeElement.className") == "main"
+    page.keyboard.press("Escape")   # works from anywhere
+    page.wait_for_function("window.__sim.dbg().stage === 'out'")
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_the_pictures_of_the_dissolve_are_let_go(base_url_empty, open_page, scheme):
+    # they take 100 MB and more of graphics memory; how many buffers the page holds says whether they are still there
+    page = open_home(open_page, base_url_empty, width=760, height=640, color_scheme=scheme, init_script="""(() => { const P = WebGL2RenderingContext.prototype;
+      window.__held = 0; for (const [name, by] of [['createRenderbuffer', 1], ['deleteRenderbuffer', -1]]) { const f = P[name]; P[name] = function (...a) { window.__held += by; return f.apply(this, a); }; } })();""")
+    advance(page, .1)
+    before = page.evaluate("window.__held")
+    for start, end in (("window.__sim.click(...[%f, %f])" % tuple(centre(page)), "helix"), ("window.__sim.back()", "globe")):
+        assert page.evaluate(start)
+        advance(page, 3.1 if end == "helix" else 1.5)
+        assert page.evaluate("window.__held") > before
+        advance(page, 2.6)
+        assert stage(page) == end
+        assert page.evaluate("window.__held") == before
     assert page.errors == []
 
 
@@ -98,15 +203,23 @@ def test_reduced_motion(base_url_empty, open_page):
 
 def test_reduced_motion_click_and_way_back(base_url_empty, open_page):
     page = open_home(open_page, base_url_empty, reduced_motion=True)
-    stage = "() => window.__sim.dbg().stage"
-    for leave in (lambda: page.keyboard.press("Escape"), lambda: page.click(".jback")):
-        page.mouse.click(1280 * .75, 900 * .5)
-        assert page.evaluate(stage) == "helix"   # straight there, no dive
-        wait_caption(page, JOURNEY)
-        page.wait_for_selector(".jback.on")
+    frame = "document.getElementById('gl').toDataURL()"
+    globe = page.evaluate(frame)
+    for go, leave in ((lambda: page.mouse.click(1280 * .75, 900 * .5), lambda: page.keyboard.press("Escape")),
+                      (lambda: page.click(".jback"), lambda: page.click(".jback"))):
+        go()
+        assert stage(page) == "helix"   # straight there, no dive
+        wait_button(page, UP)
+        assert page.evaluate(frame) != globe and page.evaluate(COLOURS, "gl") > 100
         leave()
-        assert page.evaluate(stage) == "globe"
-        wait_caption(page, GLOBE)
+        assert stage(page) == "globe"
+        wait_button(page, DOWN)
+        assert page.evaluate(frame) == globe
+    # by keyboard: the button never goes away here, so it keeps the focus all the time
+    page.focus(".jback")
+    for key, there, label in (("Enter", "helix", UP), ("Space", "globe", DOWN)):
+        page.keyboard.press(key)
+        assert stage(page) == there and page.evaluate("document.activeElement.getAttribute('aria-label')") == label
     assert page.errors == []
 
 
@@ -126,9 +239,7 @@ def assert_flat_scene(page):
         assert page.evaluate(COLOURS, "hero") > 100
     assert page.evaluate("window.__dash") == []
     assert page.evaluate("window.__text") == []
-    caption = page.inner_text("#cap")
-    assert caption.startswith(SKY)
-    assert not re.search(r"click|tap|drag|swipe|globe", caption, re.I)
+    assert page.locator(".jback").count() == 0   # there is no dive here
 
 
 @pytest.mark.parametrize("scheme", ["dark", "light"])
@@ -151,14 +262,33 @@ def test_renderer_failure_fallback(base_url_empty, open_page):
 
 
 def test_library_missing_fallback(base_url_empty, open_page):
+    # a request for Three.js that fails: the flat scene is there at once
     page = open_page(base_url_empty + "/404.html", init_script=RECORD)
-    page.clock.install()
     page.route("**/three.module.min.js", lambda r: r.abort())
     page.goto(base_url_empty + "/")
+    page.wait_for_function("() => window.__sim", timeout=3000)
+    assert_flat_scene(page)
+    assert [e for e in page.errors if "Failed to load resource" not in e] == []
+
+
+def test_library_hanging_fallback(base_url_empty, open_page):
+    # a request that gets no answer: the flat scene after 8 s, and it stays when the answer comes after all
+    page = open_page(base_url_empty + "/404.html", init_script=RECORD)
+    page.clock.install()
+    held = []
+    page.route("**/three.module.min.js", held.append)
+    page.goto(base_url_empty + "/", wait_until="domcontentloaded")
+    page.wait_for_function("() => document.fonts.status === 'loaded'")
+    page.clock.fast_forward(7000)
     assert page.evaluate("window.__sim") is None
-    page.clock.fast_forward(8000)
+    page.clock.fast_forward(1000)
     page.wait_for_function("() => window.__sim", timeout=5000)
     assert_flat_scene(page)
+    assert len(held) == 1
+    held[0].continue_()
+    page.wait_for_function("() => window.THREE", timeout=20000)
+    assert_flat_scene(page)
+    assert page.errors == []
 
 
 def test_coastlines_missing(base_url_empty, open_page):
@@ -173,31 +303,24 @@ def test_coastlines_missing(base_url_empty, open_page):
     assert [e for e in page.errors if "Failed to load resource" not in e] == []
 
 
-@pytest.mark.parametrize("width", [375, 360])
-def test_phone(base_url_empty, open_page, width):
-    page = open_home(open_page, base_url_empty, width=width, height=812)
+@pytest.mark.parametrize("width,height", [(402, 730), (390, 664), (430, 780), (375, 812), (360, 640)])   # the first two: iPhones, with Safari's bars
+def test_phone(base_url_empty, open_page, width, height):
+    page = open_home(open_page, base_url_empty, width=width, height=height, reduced_motion=True)
     page.evaluate("document.fonts.ready.then(() => 1)")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    box = """() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), top = r('#hero').top;
-      return { scene: layout(document.getElementById('hero')).Z.y1, cap: r('#cap').top - top, capEnd: r('#cap').bottom - top,
-        room: r('.capfit').bottom - top, hero: r('.hero').height, cta: r('.cta').bottom - top }; }"""
-    first = page.evaluate(box)
-    assert first["scene"] > 300
-    assert first["cap"] >= first["cta"] > first["scene"]
-    # hidden copies of the two captions of the 3D scene hold the room on phones: the same words as in home.js
-    held = page.evaluate("[...document.querySelectorAll('.capfit > span')].map((s) => s.textContent)")
-    assert held == page.evaluate("[CAPS.globe, CAPS.journey]")
-    # every caption fits that room, so changing it never moves the scene
-    for key in page.evaluate("Object.keys(CAPS)"):
-        page.evaluate("(k) => { document.getElementById('cap').textContent = CAPS[k]; }", key)
-        now = page.evaluate(box)
-        assert now["hero"] == first["hero"] and now["capEnd"] <= now["room"], key
-    # the way back sits inside the scene
-    page.evaluate("""() => { const r = document.getElementById('hero').getBoundingClientRect(), z = layout(document.getElementById('hero')).Z;
-      window.__dive(4, r.width * .5, (z.y0 + z.y1) / 2, 12); }""")
-    page.wait_for_selector(".jback.on")
-    back = page.evaluate("document.querySelector('.jback').getBoundingClientRect().toJSON()")
-    assert 0 <= back["left"] and back["right"] <= width and back["bottom"] < first["scene"]
+    box = "(s) => document.querySelector(s).getBoundingClientRect().toJSON()"
+    scene = page.evaluate("layout(document.getElementById('hero')).Z")
+    for label, there in ((DOWN, "globe"), (UP, "helix")):
+        wait_button(page, label)
+        assert stage(page) == there
+        # the sentence and both buttons are on the first screen, below the scene
+        kicker, line, links, button = (page.evaluate(box, s) for s in (".kicker", ".intro p", ".cta", ".jback"))
+        assert scene["y1"] < kicker["top"] and line["bottom"] < links["top"] and links["bottom"] <= height
+        assert scene["y1"] - scene["y0"] > 200
+        # the round button sits in the scene's top right corner, and the first clock of the signal view keeps clear of it
+        assert scene["y0"] <= button["top"] and button["bottom"] < scene["y1"] and button["right"] == width - 16
+        assert page.evaluate("window.__sim.dbg().gap") >= 6
+        page.click(".jback")
     assert page.errors == []
 
 
@@ -228,5 +351,10 @@ def test_page_text_and_licences(site_empty):
     assert [(a.get_text(), a["href"]) for a in s.select(".cta a")] == [("Research interests →", "/research/"), ("Blog", "/blog/")]
     assert len(s.select("nav.top")) == 1 and s.select_one(".hero nav.top") is not None
     assert "Mockup" not in s.get_text()
+    # the scene speaks for itself: no text besides the menu, the title, the sentence and the two buttons
+    s.select_one(".hero nav.top").decompose()
+    intro = s.select_one("#intro")
+    assert [(e.name, e.get("class")) for e in intro.find_all(recursive=False)] == [("div", ["kicker"]), ("h1", None), ("p", None), ("div", ["cta"])]
+    assert list(s.select_one(".hero").stripped_strings) == list(intro.stripped_strings)
     for folder in ("assets/vendor/three-0.170.0", "assets/data/world-atlas-2.0.2"):
         assert (site_empty / folder / "LICENSE").exists()

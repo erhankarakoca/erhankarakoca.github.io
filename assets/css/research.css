@@ -1,15 +1,11 @@
-/* Research page: five scenes on canvas. Shared tokens, menu and .kicker live in site.css. */
-
-header.page{padding:34px 0 6px}
-header.page h1{font-size:clamp(36px,5.4vw,60px);font-weight:800;letter-spacing:-.035em;margin:6px 0 0;line-height:1.02}
-header.page p{color:var(--muted);max-width:620px;font-size:17px;margin:12px 0 0}
+/* Research page: five scenes on canvas. Shared tokens, menu, header.page and .kicker live in site.css. */
 
 section.area{margin:46px 0;transition:opacity .8s ease,transform .8s cubic-bezier(.2,.7,.2,1)}
-.js section.area:not(.in){opacity:0;transform:translateY(16px)}
+@media screen{.js section.area:not(.in){opacity:0;transform:translateY(16px)}}
 
 /* a scene: the canvas, faded into the panel's colour at the top and bottom, with the area's name on it */
 .scene{--scene-rgb:7,11,26;position:relative;height:430px;border-radius:18px;overflow:hidden;border:1px solid var(--line);
-  background:radial-gradient(110% 90% at 58% 38%,#0e1633 0%,#070b1a 72%);touch-action:pan-y}
+  background:radial-gradient(110% 90% at 58% 38%,#0e1633 0%,#070b1a 72%);touch-action:pan-y pinch-zoom}
 /* day: light scene panels with a soft shadow instead of a glow */
 html[data-theme=light] .scene{--scene-rgb:228,235,244;background:radial-gradient(110% 90% at 58% 38%,#ffffff 0%,#e4ebf4 72%);box-shadow:0 18px 40px -30px rgba(36,48,79,.45)}
 .scene[data-drag]{cursor:grab}
@@ -22,8 +18,8 @@ html[data-theme=light] .scene{--scene-rgb:228,235,244;background:radial-gradient
 .desc{margin-top:16px}
 .desc p{margin:0;color:var(--muted);max-width:640px;font-size:15.5px}
 
-/* PHY tabs: the scene and its description fade while they change */
-#sP,#phyDesc{transition:opacity .22s ease}
+/* PHY tabs: the scene fades while it changes */
+#sP{transition:opacity .22s ease}
 .tabs{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
 .tabs button{font:inherit;font-weight:600;border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:5px 13px;cursor:pointer}
 .tabs button.on{color:var(--bg);background:var(--acc);border-color:var(--acc)}
@@ -37,6 +33,15 @@ html[data-theme=light] .tabs button.on{color:var(--on-acc)}
   .desc p{font-size:15px}
   .tabs button{padding:4px 10px;font-size:12px}
 }
+/* on paper the scenes keep their panel, and a night scene its pale text; the picture drawn for the screen is fitted in whole */
+@media print{
+  section.area{margin:30px 0;break-inside:avoid}
+  .scene{height:310px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  /* pixelated: Chromium then prints the finished picture; otherwise it repeats the drawing's steps and paints clearRect white */
+  .scene canvas{object-fit:contain;image-rendering:pixelated}
+  html[data-theme=dark] .scene{--acc-ink:#ffb547;color:#ece8de}
+  .tabs button.on{color:var(--on-acc)}
+}
 @media (prefers-reduced-motion:reduce){
-  section.area,#sP,#phyDesc{transition:none}.js section.area:not(.in){opacity:1;transform:none}
+  section.area,#sP{transition:none}.js section.area:not(.in){opacity:1;transform:none}
 }

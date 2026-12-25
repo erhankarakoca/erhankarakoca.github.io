@@ -480,10 +480,8 @@ function globeSim(){
   function camIdle(){const TG=S.TG,pit=.16;cam.position.set(TG[0],TG[1]+S.d*Math.sin(pit),TG[2]+S.d*Math.cos(pit));cam.lookAt(TG[0],TG[1],TG[2]);cam.updateMatrixWorld();}
   function resizeMats(){for(const m of PM){m.uniforms.uD.value=S.d;m.uniforms.uPR.value=G3.pr*S.ps;}stars.material.uniforms.uPR.value=G3.pr*(S.narrow?.75:1);Rb.size(S.w,S.h,G3.pr);}
   function resize(w,h,L){G3.size(w,h);bgM.uniforms.uRes.value.set(w*G3.pr,h*G3.pr);const narrow=L.narrow;
-    // on wide screens keep the satellites clear of the caption in the corner
-    const cp=document.getElementById('cap'),hc=document.getElementById('hero');if(!narrow&&cp&&hc){const ct=cp.getBoundingClientRect().top-hc.getBoundingClientRect().top;if(ct>L.Z.y0+300)L={...L,Z:{...L.Z,y1:Math.min(L.Z.y1,ct+10)}};}
-    const f=G3.frame(cam,w,h,L,narrow?[2.75,2.05]:[2.7,3.38]);
-    S={...S,w,h,L,narrow,TG:narrow?[0,.72,0]:[0,.2,0],d:f.d,k:f.k,ps:Math.max(.62,Math.min(1.15,f.k/215))};
+    const f=G3.frame(cam,w,h,L,narrow?[2.75,2.24]:[2.7,3.38]);
+    S={...S,w,h,L,narrow,TG:narrow?[0,.36,0]:[0,.2,0],d:f.d,k:f.k,ps:Math.max(.62,Math.min(1.15,f.k/215))};
     camIdle();CD=V.norm(cam.position.toArray());S.r0=cam.position.length();
     resizeMats();S.ss=(narrow?15:19)/f.k/.13;for(const gr of satG)gr.scale.setScalar(S.ss);
     // first sizing: turn the Earth so Istanbul is just coming round towards the middle
@@ -735,18 +733,23 @@ function helixSim(){
   // IA, IB: the journey's arrival. IA: the camera, close in front of the point where the waves meet, moves in toward it
   // (0 → 1); IB: it swings out to the usual view (0 → 1). Both 1 otherwise
   const YI=0,PI0=0,DA=.8,DBD=.5,ez=u=>{u=Math.max(0,Math.min(1,u));return u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;};
+  const PV=new T.Vector3();
   let S={},mx=0,my=0,pxS=0,pyS=0,mOn=false,palSeen=null,fl=[0,0,0],IA=1,IB=1;
   function resize(w,h,L){G3.size(w,h);bgM.uniforms.uRes.value.set(w*G3.pr,h*G3.pr);const narrow=L.narrow;
-    // on wide screens keep the scene clear of the caption in the corner
-    const cp=document.getElementById('cap'),hc=document.getElementById('hero');if(!narrow&&cp&&hc){const ct=cp.getBoundingClientRect().top-hc.getBoundingClientRect().top;if(ct>L.Z.y0+300)L={...L,Z:{...L.Z,y1:Math.min(L.Z.y1,ct+10)}};}
-    const f=G3.frame(cam,w,h,L,narrow?[5.1,3.9]:[4.5,3.25]);
-    S={w,h,L,narrow,TG:narrow?[.42,-.02,0]:[.36,-.02,0],yaw:narrow?.7:.68,d:f.d,k:f.k,ps:Math.max(.6,Math.min(1.15,f.k/150)),Zc:[(L.Z.x0+L.Z.x1)/2,(L.Z.y0+L.Z.y1)/2]};
+    // on phones the round button has the scene's top right corner: where it would cover the first clock, everything is a little smaller
+    for(let s=1;;s+=.03){const f=G3.frame(cam,w,h,L,narrow?[5.1*s,3.9*s]:[4.5,3.25]);
+      S={w,h,L,narrow,TG:narrow?[.42,-.02,0]:[.36,-.02,0],yaw:narrow?.7:.68,d:f.d,k:f.k,ps:Math.max(.6,Math.min(1.15,f.k/150)),Zc:[(L.Z.x0+L.Z.x1)/2,(L.Z.y0+L.Z.y1)/2]};
+      if(!narrow||s>1.25||gap()>=6)break;}
     D.mat.uniforms.uD.value=S.d;D.mat.uniforms.uPR.value=G3.pr*S.ps;stars.material.uniforms.uPR.value=G3.pr*(narrow?.75:1);Rb.size(w,h,G3.pr);Rh.size(w,h,G3.pr);}
+  function look(TG,yaw,pit,dd){cam.position.set(TG[0]+dd*Math.sin(yaw)*Math.cos(pit),TG[1]+dd*Math.sin(pit),TG[2]+dd*Math.cos(yaw)*Math.cos(pit));cam.lookAt(TG[0],TG[1],TG[2]);cam.updateMatrixWorld();}
+  // on phones: the pixels between the rim of the first clock, in the usual view, and the round button (44 px wide, 16 px from the edge; see place())
+  function gap(){let m=1e9;look(S.TG,S.yaw,.16,S.d);for(let j=0;j<32;j++){const p=pl([XV,LY[0],0],RS*Math.cos(j/32*TAU),RS*Math.sin(j/32*TAU));PV.set(p[0],p[1],p[2]).project(cam);
+      m=Math.min(m,Math.hypot((PV.x+1)/2*S.w-(S.w-38),(1-PV.y)/2*S.h-(S.L.Z.y0+24))-22);}return m;}
   // the camera's distance for the arrival (the usual S.d once it is over)
   const ddOf=()=>{if(IB>=1)return S.d;const d1=S.d*Math.exp(Math.log(DA)+(Math.log(DBD)-Math.log(DA))*ez(IA)),e=ez(IB);return Math.exp(Math.log(d1)*(1-e)+Math.log(S.d)*e);};
   function pose(t){let TG=S.TG,yaw=S.yaw+.04*Math.sin(t*.1)+pxS*.22,pit=.16+.02*Math.sin(t*.13)-pyS*.1;const dd=ddOf();
     if(IB<1){const e=ez(IB);TG=V.lerp(MP,TG,e);yaw=YI+(yaw-YI)*e;pit=PI0+(pit-PI0)*e;}
-    cam.position.set(TG[0]+dd*Math.sin(yaw)*Math.cos(pit),TG[1]+dd*Math.sin(pit),TG[2]+dd*Math.cos(yaw)*Math.cos(pit));cam.lookAt(TG[0],TG[1],TG[2]);cam.updateMatrixWorld();}
+    look(TG,yaw,pit,dd);}
   // the forward pass: inputs are the newest samples on the screen, each layer a tanh of weighted sums
   function forward(t){for(let i=0;i<NN[0];i++)act[0][i]=Math.max(-1,Math.min(1,recvIn(TAP[i],t)/.5));
     for(let l=1;l<4;l++)for(let j=0;j<NN[l];j++){let s=0;for(let i=0;i<NN[l-1];i++)s+=W[l-1][j][i]*act[l-1][i];act[l][j]=Math.tanh(1.3*s);}
@@ -812,7 +815,7 @@ function helixSim(){
       // data riding the helix with the signal; the plane's rim lights up as it arrives
       for(let j=0;j<2;j++){const per=(XV-XO-.3)/SPD,u=((t+j*per/2+k*.9)/per)%1,x=XO+.3+u*(XV-XO-.3),p=hel(k,x,t);D.p(p,mix(cl[k],WHITE,.45),.95*sm(u/.06)*sm((1-u)/.03),8);if(u>.985)fl[k]=1;}}
     D.commit();Rb.commit();Rh.commit();Tb.commit();G3.renderer().render(scene,cam);}
-  return {resize,step,render,
+  return {resize,step,render,gap,
     // the journey's arrival (see IA, IB above)
     intro(a,b){IA=Math.max(0,Math.min(1,a));IB=Math.max(0,Math.min(1,b));},
     // for the globe's half of the hand-off: pixels per unit where the waves meet, for the camera of the moment, and user k's
@@ -830,9 +833,9 @@ function helixSim(){
 // the hole, their camera close in front of the point where the same three waves (same colours, same wiggles) run together
 // and noise joins them. While the dissolve runs, both cameras keep moving in; then the helices' camera swings out to the usual
 // view: the mixture on the screen, the network that separates it, and the three helices in the satellites' colours. Nothing is
-// forced to line up exactly; the colours and the waves carry the story across. A round globe button (top right of the scene)
-// or Esc goes back up: the helices' camera swings back in front of the meeting point, the globe comes back from the edges,
-// and the camera rises back to its place while the Earth turns back and starts spinning again.
+// forced to line up exactly; the colours and the waves carry the story across. The round button (top right of the scene) or Esc
+// goes back up: the helices' camera swings back in front of the meeting point, the globe comes back from the edges, and the
+// camera rises back to its place while the Earth turns back and starts spinning again. On the globe the same button starts a dive.
 // Stages: 'globe' → 'in' (the dive) → 'helix' → 'out' (back up) → 'globe'. The globe's clock stops while the helices show.
 function journeySim(){
   const T=THREE,r=G3.renderer(),g=globeSim(),hx=helixSim(),still=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -840,7 +843,7 @@ function journeySim(){
   // swings out to the usual view (D1–I1); going back up, it swings back in (to OI1), then the dissolve runs backwards (OD0–OD1)
   // while it moves away from the corner again
   const D0=2.5,D1=3.8,I1=5,OI1=1,OD0=1,OD1=2.1;
-  let stage='globe',gT=0,hT=0,W=0,H=0,L=null,rtA=null,rtB=null,disposed=false,over=false,hv=[0,0,false],capT=0,zf=1;
+  let stage='globe',gT=0,hT=0,W=0,H=0,L=null,rtA=null,rtB=null,over=false,hv=[0,0,false],zf=1;
   // the globe's beams' wobble: pixels off beam k at sg pixels from the point, read from the helices' wave k at the scale the
   // helices' camera has now (the globe's image is drawn zf times larger in the dissolve, so it is scaled back here); it fades
   // out far up the beam, which stays straight there
@@ -860,27 +863,34 @@ function journeySim(){
         float core=exp(-abs(d)/max(uW*.1,px*.8)),glow=exp(-abs(d)/uW),heat=m*exp(-max(d,0.)/(uW*2.5));
         c+=ec*uG*(core*.85+glow*.3+heat*.18);gl_FragColor=vec4(c,1.);}`});
   const qs=new T.Scene(),qc=new T.OrthographicCamera(-1,1,1,-1,0,1),qq=new T.Mesh(new T.PlaneGeometry(2,2),qm);qq.frustumCulled=false;qs.add(qq);
-  // the way back: a round glass button with a globe on it, top right of the scene
-  const hero=document.getElementById('hero').parentElement,cap=document.getElementById('cap'),btn=document.createElement('button');
-  btn.type='button';btn.className='jback';btn.setAttribute('aria-label','Back to the globe');btn.title='Back to the globe (Esc)';btn.tabIndex=-1;
-  btn.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="12" cy="12" r="8.6"/><ellipse cx="12" cy="12" rx="3.7" ry="8.6"/><path d="M3.9 9.2h16.2M3.9 14.8h16.2"/></svg>';
-  hero.appendChild(btn);
-  const setBtn=on=>{btn.classList.toggle('on',on);btn.tabIndex=on?0:-1;};
-  // the caption follows the stage
-  const caption=txt=>{clearTimeout(capT);cap.style.opacity=0;capT=setTimeout(()=>{if(disposed)return;cap.textContent=txt;cap.style.opacity=1;},320);};
+  // the round glass button, top right of the scene. On the globe it starts a dive at the scene's centre, in the signal view it goes back
+  // up; so the dive works by keyboard too, and on a phone something says that there is more to see. While a dive or a return plays it
+  // is away: it cannot be seen, clicked or focused. If it had the focus, it gets it back, unless the visitor has moved on
+  const icon=d=>`<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const BTN={globe:{label:'Follow the signals down',icon:icon('<path d="M7.2 3.4c1.4 1.9 3 2.8 4.8 2.8s3.4-.9 4.8-2.8M4.2 6.4c2.2 2.8 4.8 4.2 7.8 4.2s5.6-1.4 7.8-4.2M12 13.4v7M8.4 17l3.6 3.6 3.6-3.6"/>')},
+    helix:{label:'Back to the globe',key:' (Esc)',icon:icon('<circle cx="12" cy="12" r="8.6"/><ellipse cx="12" cy="12" rx="3.7" ry="8.6"/><path d="M3.9 9.2h16.2M3.9 14.8h16.2"/>')}};
+  const btn=document.createElement('button');btn.type='button';btn.className='jback';document.getElementById('intro').append(btn);
+  let kept=false;
+  const go=s=>{stage=s;const b=BTN[s];if(!b)kept=document.activeElement===btn;
+    btn.classList.toggle('on',!!b);btn.inert=!b;if(!b)return;
+    btn.setAttribute('aria-label',b.label);btn.title=b.label+(b.key||'');btn.innerHTML=b.icon;
+    if(kept&&(!document.activeElement||document.activeElement===document.body))btn.focus({preventScroll:true});kept=false;};
+  go('globe');
   const redraw=()=>dispatchEvent(new Event('sim-redraw'));
   function click(x,y){if(stage!=='globe')return false;const P=g.pick(x,y);if(!P)return false;over=false;hT=6;
     // reduced motion: straight to the helices, no dive
-    if(still){stage='helix';hx.intro(1,1);setBtn(true);caption(CAPS.journey);redraw();return true;}
-    if(!g.dive(P,{wave}))return false;stage='in';return true;}
-  function back(){if(stage!=='helix')return false;setBtn(false);caption(CAPS.globe);hx.hover(0,0,false);
-    if(still){stage='globe';redraw();return true;}
-    g.undive();stage='out';return true;}
+    if(still){go('helix');hx.intro(1,1);redraw();return true;}
+    if(!g.dive(P,{wave}))return false;go('in');return true;}
+  function back(){if(stage!=='helix')return false;hx.hover(0,0,false);
+    if(still){go('globe');redraw();return true;}
+    g.undive();go('out');return true;}
   const onKey=e=>{if(e.key==='Escape'&&back())e.preventDefault();};addEventListener('keydown',onKey);
-  btn.addEventListener('click',()=>{const f=document.activeElement===btn;back();if(f)btn.blur();});
-  function place(){if(!L)return;const Z=L.Z,s=44;btn.style.left=(L.narrow?Z.x1-16-s:Z.x1-s)+'px';btn.style.top=(Z.y0+(L.narrow?2:6))+'px';}
-  function ensureRT(){const v=r.getDrawingBufferSize(new T.Vector2()),w=v.x|0,h=v.y|0;if(rtA&&rtA.width===w&&rtA.height===h)return;if(rtA){rtA.dispose();rtB.dispose();}
+  btn.addEventListener('click',()=>{if(!back()&&L)click((L.Z.x0+L.Z.x1)/2,(L.Z.y0+L.Z.y1)/2);});
+  function place(){if(L)btn.style.top=(L.Z.y0+(L.narrow?2:6))+'px';}
+  // the two images of the dissolve: made when it starts, and let go when it is over (they take 100 MB and more of graphics memory)
+  function ensureRT(){const v=r.getDrawingBufferSize(new T.Vector2()),w=v.x|0,h=v.y|0;if(rtA&&rtA.width===w&&rtA.height===h)return;freeRT();
     rtA=new T.WebGLRenderTarget(w,h,{samples:4});rtB=new T.WebGLRenderTarget(w,h,{samples:4});}
+  function freeRT(){if(!rtA)return;rtA.dispose();rtB.dispose();rtA=rtB=qm.uniforms.tA.value=qm.uniforms.tB.value=null;}
   // k: 0 all globe … 1 all helices
   function composite(k){ensureRT();r.setRenderTarget(rtA);g.render(gT);r.setRenderTarget(rtB);hx.render(hT);r.setRenderTarget(null);
     const c=g.target()||[W/2,H/2],u=qm.uniforms,cx=c[0]/W,cy=1-c[1]/H,as=W/H;let rm=0;for(const [x,y] of [[0,0],[1,0],[0,1],[1,1]])rm=Math.max(rm,Math.hypot((x-cx)*as,y-cy));
@@ -892,11 +902,11 @@ function journeySim(){
     if(stage==='globe'){gT+=dt;g.step(dt,gT);return;}
     if(stage==='helix'){hT+=dt;hx.step(dt,hT);return;}
     gT+=dt;g.step(dt,gT);hT+=dt;hx.step(dt,hT);const J=g.diveState();
-    if(stage==='in'&&J&&J.u>=I1){stage='helix';setBtn(true);caption(CAPS.journey);if(hv[2])hx.hover(hv[0],hv[1],true);}
-    else if(stage==='out'&&!J)stage='globe';}
+    if(stage==='in'&&J&&J.u>=I1){go('helix');if(hv[2])hx.hover(hv[0],hv[1],true);}
+    else if(stage==='out'&&!J)go('globe');}
   function render(t){
-    if(stage==='globe'){g.render(gT);return;}
-    if(stage==='helix'){hx.intro(1,1);hx.render(hT);return;}
+    if(stage==='globe'){freeRT();g.render(gT);return;}
+    if(stage==='helix'){freeRT();hx.intro(1,1);hx.render(hT);return;}
     const J=g.diveState(),u=J?J.u:99;let k;
     if(stage==='in'){k=(u-D0)/(D1-D0);hx.intro((u-D0)/(D1-D0),(u-D1)/(I1-D1));}
     else{k=1-(u-OD0)/(OD1-OD0);hx.intro(1-(u-OD0)/(OD1-OD0),1-u/OI1);}
@@ -907,35 +917,29 @@ function journeySim(){
     hover(x,y,on){hv=[x,y,on];if(stage==='globe'){g.hover(x,y,on);over=on&&g.over(x,y);}else if(stage==='helix')hx.hover(x,y,on);},
     // the cursor: a pointer over the Earth (a click dives there), grab elsewhere on the globe's scene, plain once diving
     cursor(st){return stage!=='globe'?'':st==='down'?'grabbing':over?'pointer':'grab';},
-    dbg:()=>({stage,gT,hT,J:g.diveState(),g:g.dbg()}),
-    dispose(){disposed=true;clearTimeout(capT);removeEventListener('keydown',onKey);btn.remove();g.dispose();hx.dispose();if(rtA){rtA.dispose();rtB.dispose();}qq.geometry.dispose();qm.dispose();}};
+    dbg:()=>({stage,gT,hT,J:g.diveState(),g:g.dbg(),gap:hx.gap()}),
+    dispose(){removeEventListener('keydown',onKey);btn.remove();g.dispose();hx.dispose();freeRT();qq.geometry.dispose();qm.dispose();}};
 }
 
-// the captions. index.html repeats the first two, hidden, to keep room on phones for the longest one: change them together
-const CAPS={
-  globe:'The user is in Istanbul. Three satellites locate it by ranging and one steers a spot beam there, while data from a gateway hops across inter-satellite links that change as the satellites move and comes down the beam. Click or tap anywhere on the globe: the three satellites that locate that point each send it a signal, and you follow them down. Drag, or swipe sideways, to turn the globe.',
-  journey:'At the receiver the three satellites’ signals arrive at once and run together with noise into one. A small neural network separates them, and each comes out clean in the complex plane as a helix in its satellite’s colour, with its I and Q values sliding along the axes and its Q shadow on the glass wall behind it. The globe button or Esc takes you back up.',
-  flat:'A satellite sends symbols down to a ground station. They arrive noisy, a small neural network cleans them into a crisp constellation, the satellites locate the user, and the data is delivered there.'};
 (function(){
-  const canvas=document.getElementById('hero'),ctx=canvas.getContext('2d'),glc=document.getElementById('gl'),cap=document.getElementById('cap'),still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canvas=document.getElementById('hero'),ctx=canvas.getContext('2d'),glc=document.getElementById('gl'),still=matchMedia('(prefers-reduced-motion: reduce)').matches;
   // the scene on show: nothing until Three.js has loaded, then the globe's journey, or the flat scene when 3D is not available
   const NONE={resize(){},step(){},draw(){}};
   // Three.js needs WebGL 2 and writes errors to the console before it gives up, so ask first, on a canvas made for the question
   const webgl2=()=>{try{const c=document.createElement('canvas').getContext('webgl2');if(!c)return false;const x=c.getExtension('WEBGL_lose_context');if(x)x.loseContext();return true;}catch(e){return false;}};
   let sim=NONE,flat=!webgl2(),lay=null,w=0,h=0,visible=true,last=performance.now(),t=0,drag=null,clk=null;
   // the globe picks its own cursor (a pointer over the Earth, where a click dives, and a grab hand beside it); on touch screens
-  // only sideways drags reach it, so the page still scrolls
+  // only one finger's sideways drags reach it, so the page still scrolls and zooms
   const cur=st=>sim.cursor?sim.cursor(st):'';
   const show=()=>{const g=!!sim.gl;canvas.style.visibility=g?'hidden':'visible';glc.style.visibility=g?'visible':'hidden';
-    glc.style.cursor=cur('idle');glc.style.touchAction=sim.drag?'pan-y':'';};
+    glc.style.cursor=cur('idle');glc.style.touchAction=sim.drag?'pan-y pinch-zoom':'';};
   const frame=()=>{if(sim.gl)sim.render(t);else{ctx.clearRect(0,0,w,h);sim.draw(ctx,w,h,t);}};
   const warm=()=>{const T=sim.still||4;while(t<T){t+=.05;sim.step(.05,t);}frame();};
   // things behind the text are dimmer: the 3D canvas gets the same treatment through a mask
-  function mask(){if(!lay)return;const m=lay.narrow?`linear-gradient(180deg,#000 ${lay.it-24}px,rgba(0,0,0,.32) ${lay.it+8}px)`:`linear-gradient(90deg,rgba(0,0,0,.24) ${lay.tr-110}px,#000 ${lay.tr+40}px)`;
+  function mask(){if(!lay)return;const m=lay.narrow?`linear-gradient(180deg,#000 ${lay.it-44}px,rgba(0,0,0,.1) ${lay.it-2}px)`:`linear-gradient(90deg,rgba(0,0,0,.24) ${lay.tr-110}px,#000 ${lay.tr+40}px)`;
     glc.style.webkitMaskImage=m;glc.style.maskImage=m;}
   function build(){if(sim.dispose)sim.dispose();t=0;drag=null;clk=null;
     if(!flat&&window.THREE)try{G3.renderer();}catch(e){flat=true;}   // the browser has WebGL 2 but will not give it to this canvas
-    cap.textContent=flat?CAPS.flat:CAPS.globe;
     if(!flat&&!window.THREE){sim=NONE;show();return;}
     sim=flat?skySim():journeySim();window.__sim=sim;show();if(w){sim.resize(w,h,lay);if(still)warm();}}
   function resize(){const r=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);w=r.width;h=r.height;
@@ -943,8 +947,9 @@ const CAPS={
   addEventListener('three-ready',()=>{if(!flat)build();});
   // data that arrives later (the globe's coastlines): a still frame is drawn again
   addEventListener('sim-redraw',()=>{if(still&&w)frame();});
-  // Three.js did not load: stop waiting for it
-  setTimeout(()=>{if(window.THREE||flat)return;flat=true;build();},8000);
+  // no Three.js: the flat scene, at once when it cannot be loaded, or after 8 s without an answer
+  const giveUp=()=>{if(window.THREE||flat)return;flat=true;build();};
+  addEventListener('three-failed',giveUp);setTimeout(giveUp,8000);
   build();new ResizeObserver(resize).observe(canvas);document.fonts&&document.fonts.ready.then(resize);resize();
   const hero=canvas.parentElement;
   hero.addEventListener('pointerdown',e=>{if(e.target.closest('button,a'))return;
