@@ -661,7 +661,10 @@ PLACES = {
     "code": "<Iptc4xmpCore:CountryCode>TR</Iptc4xmpCore:CountryCode>",
     "street": "<Iptc4xmpCore:Location>Home, Example Sokak 5</Iptc4xmpCore:Location>",
     "created": "<Iptc4xmpExt:LocationCreated><rdf:Bag><rdf:li Iptc4xmpExt:Sublocation=\"Home\"/></rdf:Bag></Iptc4xmpExt:LocationCreated>",
-    "shown": "<Iptc4xmpExt:LocationShown><rdf:Bag/></Iptc4xmpExt:LocationShown>",
+    "shown": "<Iptc4xmpExt:LocationShown><rdf:Bag><rdf:li><rdf:Description Iptc4xmpExt:LocationName=\"Home\"/></rdf:li></rdf:Bag></Iptc4xmpExt:LocationShown>",
+    "shown-text": "<Iptc4xmpExt:LocationShown>Home</Iptc4xmpExt:LocationShown>",
+    "empty-and-filled": "<Iptc4xmpExt:LocationCreated><rdf:Bag/></Iptc4xmpExt:LocationCreated><Iptc4xmpExt:LocationShown><rdf:Bag><rdf:li>Home</rdf:li></rdf:Bag></Iptc4xmpExt:LocationShown>",
+    "attribute-of-an-empty-one": "<Iptc4xmpExt:LocationShown Iptc4xmpExt:CountryName=\"Türkiye\"/>",
     "other-prefix": "<ps:City>Istanbul</ps:City>",
 }
 
@@ -674,6 +677,23 @@ def test_place_names_in_xmp_are_reported(tmp_path, name):
     png_with_chunks(tmp_path / "a.png", [itxt_xmp_chunk(packet)])
     write(tmp_path, "a.xmp", packet)
     assert reasons(tmp_path) == dict.fromkeys(["a.jpg", "a.webp", "a.png", "a.xmp"], "names a place")
+
+
+@pytest.mark.parametrize("body", [
+    "<Iptc4xmpExt:LocationShown><rdf:Bag/></Iptc4xmpExt:LocationShown>",
+    "<Iptc4xmpExt:LocationCreated>\n   <rdf:Bag/>\n  </Iptc4xmpExt:LocationCreated>\n  <Iptc4xmpExt:LocationShown>\n   <rdf:Bag/>\n  </Iptc4xmpExt:LocationShown>",
+    "<Iptc4xmpExt:LocationCreated><rdf:Bag></rdf:Bag></Iptc4xmpExt:LocationCreated>",
+    "<Iptc4xmpExt:LocationCreated></Iptc4xmpExt:LocationCreated><Iptc4xmpExt:LocationShown/>",
+    "<ext:LocationCreated><rdf:Seq/></ext:LocationCreated>",
+])
+def test_empty_place_fields_name_no_place(tmp_path, body):
+    """Some editors write both fields into every export, with nothing in them."""
+    packet = xmp_packet(body)
+    write(tmp_path, "a.jpg", jpeg_bytes(xmp=packet))
+    write(tmp_path, "a.webp", webp_bytes(xmp=packet))
+    png_with_chunks(tmp_path / "a.png", [itxt_xmp_chunk(packet)])
+    write(tmp_path, "a.xmp", packet)
+    assert reasons(tmp_path) == {}
 
 
 def test_what_photo_editors_write_about_everything_else_is_accepted(tmp_path):

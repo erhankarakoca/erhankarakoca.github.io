@@ -33,6 +33,8 @@ MARKERS = (b"gpslatitude", b"gpslongitude", b"gpslongtitude", b"gpsposition", b"
            b"gpscoordinates", b"exif:gps", b"geo:lat", b"iso6709")  # compared in lower case
 # XMP can say the same in words: photoshop:City, Iptc4xmpCore:Location, Iptc4xmpExt:LocationCreated ... under any prefix
 PLACE_MARKERS = (b":city", b":state", b":provincestate", b":country", b":location", b":sublocation", b":worldregion")
+# some editors write LocationCreated and LocationShown into every export, with nothing in them; those name no place (lower case)
+EMPTY_PLACE = re.compile(rb"<([\w.-]+:location(?:created|shown))\s*(?:/>|>\s*(?:<([\w.-]+:(?:bag|seq|alt))\s*(?:/>|>\s*</\2\s*>)\s*)?</\1\s*>)")
 NON_IMAGE_SUFFIXES = {".woff", ".woff2", ".ttf", ".otf", ".eot", ".js", ".mjs", ".map", ".json", ".svg",
                       ".css", ".html", ".txt", ".md", ".yml", ".yaml", ".xml"}
 MEDIA_SUFFIXES = {".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".webp", ".gif", ".tif", ".tiff", ".bmp", ".ico",
@@ -58,6 +60,7 @@ def _no_marker(data: bytes) -> None:
     low = data.lower()
     if any(marker in low for marker in MARKERS):
         raise Reject(HAS_GPS)
+    low = EMPTY_PLACE.sub(b"", low)
     if any(marker in low for marker in PLACE_MARKERS):
         raise Reject(NAMES_A_PLACE)
 
