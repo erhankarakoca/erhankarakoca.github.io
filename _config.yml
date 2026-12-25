@@ -12,8 +12,11 @@ highlighter: rouge
 # stop the build when a post's or page's front matter cannot be read, instead of publishing it without title and date
 strict_front_matter: true
 
-# only files with front matter become pages: notes and other .md files left in this folder do not
+# only files with front matter become pages. Notes and other .md files left in this folder do not, nor does a README.md
+# inside assets/. They are still copied to the site as they are, and tools/check_publish.py names those it finds.
 optional_front_matter:
+  enabled: false
+readme_index:
   enabled: false
 
 plugins:

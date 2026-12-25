@@ -1,5 +1,6 @@
 """Fail while the built site is not ready to be public: a page still has placeholders, or something that is not part of the
-site lies next to its pages. What is inside assets/ is not judged: all of it is public.
+site lies next to its pages, at the top or in about/, photos/, reading/ and research/. Nothing inside assets/ is looked at,
+and blog/ is searched for placeholders only: everything you put there is public.
 
     python3 tools/check_publish.py _site
 
@@ -15,6 +16,7 @@ ABOUT = "about/index.html"
 # what the site has at its top level; anything else there got in by accident (notes, a script, an export)
 SITE_PARTS = {"404.html", "about", "assets", "blog", "feed.xml", "index.html", "photos", "reading", "research",
               "robots.txt", "sitemap.xml"}
+PAGE_FOLDERS = ("about", "photos", "reading", "research")  # each holds its page, index.html, and nothing else
 IGNORED = {".DS_Store"}  # written by Finder on a Mac when the folder is opened
 
 
@@ -37,13 +39,16 @@ class _Placeholders(HTMLParser):
 
 
 def find_placeholders(site_dir: Path) -> list[tuple[str, str]]:
-    """(page, line) for every line of a built page that holds a placeholder. The About page must exist."""
+    """(page, line) for every line of a built page that holds a placeholder. The About page must exist. HTML files in
+    assets/ are no pages of the site."""
     site_dir = Path(site_dir)
     if not (site_dir / ABOUT).is_file():
         raise FileNotFoundError(ABOUT)
     found = []
     for path in sorted(site_dir.rglob("*.html")):
         page = path.relative_to(site_dir).as_posix()
+        if page.startswith("assets/"):
+            continue
         html = path.read_text(encoding="utf-8", errors="replace")
         parser = _Placeholders(page == ABOUT)
         parser.feed(html)
@@ -54,8 +59,12 @@ def find_placeholders(site_dir: Path) -> list[tuple[str, str]]:
 
 
 def find_strays(site_dir: Path) -> list[str]:
-    """Names at the top of the built site that are not part of it, sorted."""
-    return sorted(p.name for p in Path(site_dir).iterdir() if p.name not in SITE_PARTS | IGNORED)
+    """What lies at the top of the built site, or next to a page in the page's own folder, and is not part of it, sorted."""
+    site_dir = Path(site_dir)
+    found = [p for p in site_dir.iterdir() if p.name not in SITE_PARTS | IGNORED]
+    for name in PAGE_FOLDERS:
+        found += [p for p in (site_dir / name).glob("*") if p.name not in IGNORED | {"index.html"}]
+    return sorted(p.relative_to(site_dir).as_posix() for p in found)
 
 
 def main(argv: list[str] | None = None) -> int:

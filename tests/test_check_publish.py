@@ -46,6 +46,13 @@ def test_every_page_is_checked(tmp_path):
         "404.html", "blog/2026/post/index.html", "blog/index.html"]
 
 
+def test_what_is_in_assets_is_not_judged(tmp_path):
+    """An exported notebook, for example, may use the class for its own purposes."""
+    about(tmp_path, "<p>Real bio</p>")
+    page(tmp_path, "assets/files/notebook.html", '<div class="ph">x</div>')
+    assert cpub.main([str(tmp_path)]) == 0
+
+
 def test_html_that_a_page_only_shows_is_no_placeholder(tmp_path):
     about(tmp_path, '<p>done</p>\n<!-- <span class="ph">an old one</span> -->')
     page(tmp_path, "blog/2026/html/index.html",
@@ -145,24 +152,29 @@ def test_everything_jekyll_builds_belongs_to_the_site(site_full):
 
 
 def test_stray_files_stop_the_deploy_and_are_no_pages(tmp_path, capsys):
-    """Notes left in the folder are never made into pages, and the check names what would still be copied."""
+    """Notes left in the folder are never made into pages, and the check names what would still be copied: at the top, and
+    next to a page in the page's own folder. What is in assets/ is public, but no page either."""
     src = _clean_copy(tmp_path / "src")
-    (src / "old").mkdir()
-    for name in ("CLAUDE.md", "NOTES.md", "old/TODO.md"):
+    for name in ("CLAUDE.md", "NOTES.md", "old/TODO.md", "assets/img/raw/README.md", "research/todo.md", "research/README.md",
+                 "about/old/TODO.md"):
+        (src / name).parent.mkdir(parents=True, exist_ok=True)
         (src / name).write_text("# Private notes\n\nNot for the web.\n")
+    (src / "research" / "draft.pdf").write_bytes(b"%PDF-1.7\n%%EOF\n")
     site = build(src, tmp_path / "site")
     assert not [p for p in site.rglob("*.html") if "Private notes" in p.read_text(encoding="utf-8")]
     listed = (site / "sitemap.xml").read_text(encoding="utf-8")
-    assert not [name for name in ("CLAUDE", "NOTES", "TODO") if name in listed]
-    assert cpub.find_strays(site) == ["CLAUDE.md", "NOTES.md", "old"]
+    assert not [name for name in ("CLAUDE", "NOTES", "TODO", "todo", "README", "raw") if name in listed]
+    strays = ["CLAUDE.md", "NOTES.md", "about/old", "old", "research/README.md", "research/draft.pdf", "research/todo.md"]
+    assert cpub.find_strays(site) == strays
     about(site, "<p>Real bio</p>\n")
     assert cpub.main([str(site)]) == 1
     out = capsys.readouterr().out
     assert "not part of the site" in out and "exclude" in out and "_config.yml" in out
-    assert [line.strip() for line in out.splitlines() if line.startswith("  ")] == ["CLAUDE.md", "NOTES.md", "old"]
+    assert [line.strip() for line in out.splitlines() if line.startswith("  ")] == strays
 
 
 def test_a_finder_file_is_no_stray(tmp_path):
     about(tmp_path, "<p>ok</p>")
-    (tmp_path / ".DS_Store").write_bytes(b"\0\1")
+    for folder in (tmp_path, tmp_path / "about"):
+        (folder / ".DS_Store").write_bytes(b"\0\1")
     assert cpub.find_strays(tmp_path) == []

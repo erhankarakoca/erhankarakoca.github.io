@@ -257,8 +257,9 @@ git config core.hooksPath
 ```
 
 3. Check. The last three commands print nothing when all is well. `check_publish.py` names every page that still has a
-   placeholder, and files and folders next to the site's own that would become public with it, such as notes. It does not
-   look inside `assets/`: everything you put there is public.
+   placeholder, and files and folders next to the site's own that would become public with it, such as notes: at the top,
+   and in `about/`, `photos/`, `reading/` and `research/`. It does not look inside `assets/`, and in `blog/` only for
+   placeholders: everything you put there is public.
 
 ```sh
 bundle exec jekyll build
