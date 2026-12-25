@@ -12,6 +12,16 @@ def test_builds_and_keeps_private_folders_out(fixture, request):
         assert not (site / p).exists(), p
 
 
+def test_a_mistake_in_a_posts_front_matter_stops_the_build(tmp_path):
+    """An unquoted colon in a title. Without strict_front_matter the post goes online untitled, with today's date."""
+    from tests.conftest import _clean_copy, build
+
+    src = _clean_copy(tmp_path / "src")
+    (src / "_posts" / "2026-01-01-colon.md").write_text("---\ntitle: Channel estimation: a first note\n---\nWords.\n")
+    with pytest.raises(RuntimeError, match=r"2026-01-01-colon\.md[^\n]*line 2"):
+        build(src, tmp_path / "site")
+
+
 def test_site_full_builds(site_full):
     assert (site_full / "index.html").exists()
 

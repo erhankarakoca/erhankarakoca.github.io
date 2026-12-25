@@ -1,7 +1,6 @@
-/* Photos page. Shared tokens, .chip, .ph and .empty live in site.css. */
+/* Photos page. Shared tokens, .chip and .empty live in site.css. */
 header.phead{padding:34px 0 6px}
 header.phead h1{font-size:clamp(40px,5.6vw,64px);font-weight:800;letter-spacing:-.035em;margin:0;line-height:1.02}
-header.phead p{color:var(--muted);max-width:640px;font-size:17px;margin:14px 0 0}
 .albums{display:flex;gap:8px;flex-wrap:wrap;margin-top:26px}
 .albums:empty{display:none}
 
@@ -44,7 +43,6 @@ dialog.viewer::backdrop{background:#040509}
 @media (max-width:640px){
   .rows{--rh:140px;gap:6px}
   .ahead h2{font-size:21px}
-  header.phead p{font-size:16px}
   .stage{padding:54px 12px 84px}
   .stage img{width:min(100%,calc(70vh * var(--r,1)),calc(70svh * var(--r,1)),calc(var(--w,9999) * 1px))}
   .vbtn.prev,.vbtn.next{top:auto;bottom:18px;transform:none}

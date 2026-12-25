@@ -1,6 +1,6 @@
 # Build the site and publish it on GitHub Pages.
-# It stops, and the public site stays as it was, if a picture carries a location
-# or the About page still has placeholders.
+# It stops, and the public site stays as it was, if a picture carries a location, a page still has
+# placeholders, or a file that is not part of the site would be published.
 name: Deploy to GitHub Pages
 
 on:
@@ -40,7 +40,7 @@ jobs:
       # Jekyll publishes pictures from any folder it does not exclude, so check the result too
       - name: Check pictures in the built site
         run: python tools/check_photos.py _site
-      - name: Check that About is filled in
+      - name: Check for placeholders and stray files
         run: python tools/check_publish.py _site
       - name: Upload the site
         uses: actions/upload-pages-artifact@v5

@@ -1,31 +1,60 @@
-"""Fail while the built About page still holds placeholders.
+"""Fail while the built site is not ready to be public: a page still has placeholders, or a file does not belong to the site.
 
     python3 tools/check_publish.py _site
 
-Uses only the standard library.
+Uses only the standard library, and runs on Python 3.9.
 """
 from __future__ import annotations
 
-import re
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
-CLASS_ATTR = re.compile(r"""class\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE)
-EMPTY_LINK = re.compile(r"""(?<![-\w])href\s*=\s*(?:"#"|'#'|#(?=[\s>/]))""", re.IGNORECASE)
-PHOTO_PLACEHOLDER = re.compile(r"""aria-label\s*=\s*(["'])Photo placeholder\1""", re.IGNORECASE)
+ABOUT = "about/index.html"
+# what the site has at its top level; anything else there got in by accident (notes, a script, an export)
+SITE_PARTS = {"404.html", "about", "assets", "blog", "feed.xml", "index.html", "photos", "reading", "research",
+              "robots.txt", "sitemap.xml"}
+IGNORED = {".DS_Store"}  # written by Finder on a Mac when the folder is opened
 
 
-def _is_placeholder(line: str) -> bool:
-    if any("ph" in (m.group(1) or m.group(2) or "").split() for m in CLASS_ATTR.finditer(line)):
-        return True
-    return bool(EMPTY_LINK.search(line) or PHOTO_PLACEHOLDER.search(line))
+class _Placeholders(HTMLParser):
+    """Collects the line numbers of placeholder elements: class `ph` on any page; on About also a link to a bare `#`
+    and the photo circle. It reads real elements only, so a post may show such HTML in its text or code."""
+
+    def __init__(self, on_about: bool):
+        super().__init__()
+        self.on_about = on_about
+        self.lines: list[int] = []
+
+    def handle_starttag(self, tag, attrs):
+        given = {name: value or "" for name, value in attrs}
+        empty = given.get("href") == "#" or given.get("aria-label", "").lower() == "photo placeholder"
+        if "ph" in given.get("class", "").split() or (self.on_about and empty):
+            line = self.getpos()[0]
+            if line not in self.lines:
+                self.lines.append(line)
 
 
-def find_placeholders(site_dir: Path) -> list[str]:
-    """Lines of about/index.html with a `ph` class, a link to a bare `#`, or the photo placeholder."""
-    about = Path(site_dir) / "about" / "index.html"
-    lines = about.read_text(encoding="utf-8", errors="replace").splitlines()
-    return [line.strip() for line in lines if _is_placeholder(line)]
+def find_placeholders(site_dir: Path) -> list[tuple[str, str]]:
+    """(page, line) for every line of a built page that holds a placeholder. The About page must exist."""
+    site_dir = Path(site_dir)
+    if not (site_dir / ABOUT).is_file():
+        raise FileNotFoundError(ABOUT)
+    found = []
+    for path in sorted(site_dir.rglob("*.html")):
+        page = path.relative_to(site_dir).as_posix()
+        html = path.read_text(encoding="utf-8", errors="replace")
+        parser = _Placeholders(page == ABOUT)
+        parser.feed(html)
+        parser.close()
+        lines = html.split("\n")
+        found += [(page, lines[n - 1].strip()) for n in parser.lines]
+    return found
+
+
+def find_strays(site_dir: Path) -> list[str]:
+    """Names at the top of the built site that are not part of it, sorted."""
+    return sorted(p.name for p in Path(site_dir).iterdir() if p.name not in SITE_PARTS | IGNORED)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -33,17 +62,26 @@ def main(argv: list[str] | None = None) -> int:
     if len(args) != 1:
         print("usage: check_publish.py SITE_DIR", file=sys.stderr)
         return 1
+    site = Path(args[0])
+    if not site.is_dir():
+        print(f"error: {site} is not a folder (build the site first)", file=sys.stderr)
+        return 1
     try:
-        found = find_placeholders(Path(args[0]))
+        placeholders = find_placeholders(site)
     except FileNotFoundError:
-        print("About page not found: about/index.html is missing from the built site")
+        print(f"About page not found: {ABOUT} is missing from the built site")
         return 1
-    if found:
-        print("About still has placeholders")
-        for line in found:
-            print(f"  {line}")
-        return 1
-    return 0
+    strays = find_strays(site)
+    if placeholders:
+        print("Placeholders are still there:")
+        for page, line in placeholders:
+            print(f"  {page}: {line}")
+    if strays:
+        print("These are not part of the site, but would be public. Move them out of this folder or list them under "
+              "`exclude:` in _config.yml. If one should be public, add it to SITE_PARTS in tools/check_publish.py:")
+        for name in strays:
+            print(f"  {name}")
+    return 1 if placeholders or strays else 0
 
 
 if __name__ == "__main__":

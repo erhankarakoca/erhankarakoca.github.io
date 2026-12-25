@@ -39,7 +39,6 @@ js:
 {%- assign keys = keys | sort | reverse -%}
 <header class="phead">
   <h1>Photos</h1>
-  <p><span class="ph">One line about your photography: what you like to shoot, or the camera you use.</span></p>
   <div class="albums" id="albums" role="group" aria-label="Filter by album">
 {%- if keys.size > 0 %}
     <button type="button" class="chip on" data-a="all" aria-pressed="true">All<span>{{ total }}</span></button>
