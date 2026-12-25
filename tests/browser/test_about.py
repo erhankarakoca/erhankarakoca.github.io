@@ -23,10 +23,11 @@ def test_phone_layout(base_url_empty, open_page):
     cols = page.evaluate(
         "getComputedStyle(document.querySelector('.contact')).gridTemplateColumns.split(' ').length")
     assert cols == 2
-    # Email, if the owner gives one, has a row of its own
-    sides = "(s)=>[...document.querySelectorAll(s)].map(e=>{const r=e.getBoundingClientRect();return [r.left,r.right]})"
-    grid, = page.evaluate(sides, ".contact")
-    for left, right in page.evaluate(sides, ".contact .wide"):
+    # Email, if the owner gives one, has a row of its own. It is found by its label: its class is what gives it the row
+    side = "(e)=>{const r=e.getBoundingClientRect();return [r.left,r.right]}"
+    grid = page.locator(".contact").evaluate(side)
+    for card in page.locator(".contact a", has=page.locator("b", has_text=re.compile("^Email$"))).all():
+        left, right = card.evaluate(side)
         assert abs(left - grid[0]) < 1 and abs(right - grid[1]) < 1
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
