@@ -8,7 +8,7 @@ section.list{margin:20px 0 64px}
 details.year{border-bottom:1px solid var(--line)}
 details.year summary{list-style:none;display:flex;align-items:center;gap:18px;padding:18px 2px;cursor:pointer;user-select:none}
 details.year summary::-webkit-details-marker{display:none}
-details.year summary:focus-visible{outline:2px solid var(--acc-ink);outline-offset:4px;border-radius:8px}
+details.year summary:focus-visible{outline-offset:4px;border-radius:8px}
 .y{font-size:30px;font-weight:800;letter-spacing:-.03em;color:var(--fg);font-variant-numeric:tabular-nums;line-height:1}
 details.year[open] .y{color:var(--acc-ink)}
 .cnt{font-size:14px;color:var(--muted);white-space:nowrap}
@@ -63,6 +63,7 @@ details.year[open] .chev{transform:rotate(225deg) translate(-3px,-3px)}
   .cover{padding:9px 8px 8px 12px}.cover .ct{font-size:11px}.cover .ca{font-size:9px}
   .book .bt{font-size:13px}.book .ba{font-size:12px}
 }
+@media print{.cover,.spines i{-webkit-print-color-adjust:exact;print-color-adjust:exact}.book,.nowcard{break-inside:avoid}}
 @media (prefers-reduced-motion:reduce){
   .nowcard .k::before{animation:none}.cover{transition:none}.book .cover:hover{transform:none}
 }

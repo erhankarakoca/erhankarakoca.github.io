@@ -147,6 +147,61 @@ def test_viewer_swipe(base_url_full, open_page):
     assert page.inner_text("#vcount") == "1 / 10"
 
 
+def pinch(page, factor):
+    """Two fingers around the middle of what is on the screen."""
+    x, y = page.evaluate("[visualViewport.width / 2, visualViewport.height / 2]")
+    page.context.new_cdp_session(page).send("Input.synthesizePinchGesture", {
+        "x": x, "y": y, "scaleFactor": factor, "relativeSpeed": 800, "gestureSourceType": "touch"})
+
+
+def drag_finger(page, points):
+    """One real finger, along POINTS."""
+    client = page.context.new_cdp_session(page)
+    for kind, at in [("touchStart", points[0])] + [("touchMove", p) for p in points[1:]] + [("touchEnd", None)]:
+        client.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": at[0], "y": at[1]}] if at else []})
+
+
+def test_an_open_photo_can_be_zoomed(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/", width=375, height=800, touch=True)
+    tile(page, 1).tap()
+    sideways = [(300 - 10 * i, 400) for i in range(16)]
+    drag_finger(page, sideways)
+    page.wait_for_function("document.getElementById('vcount').textContent === '2 / 10'")   # a swipe turns to the next photo
+    pinch(page, 2.5)
+    page.wait_for_function("visualViewport.scale > 2")
+    # zoomed in, a finger moves the picture about; it does not turn to the next photo
+    page.wait_for_function("getComputedStyle(document.getElementById('stage')).touchAction === 'auto'")
+    left = page.evaluate("visualViewport.offsetLeft")
+    drag_finger(page, sideways)
+    page.wait_for_function("(was) => visualViewport.offsetLeft > was + 20", arg=left)
+    page.evaluate("""() => { const f = (type, x) => document.getElementById('stage').dispatchEvent(new PointerEvent(type, { pointerType: 'touch', clientX: x, clientY: 300, bubbles: true }));
+      f('pointerdown', 200); f('pointerup', 100); }""")   # nor in a browser that hands the drag to the page
+    assert page.inner_text("#vcount") == "2 / 10"
+    pinch(page, .3)
+    page.wait_for_function("visualViewport.scale < 1.01")
+    drag_finger(page, sideways)
+    page.wait_for_function("document.getElementById('vcount').textContent === '3 / 10'")
+    assert page.errors == []
+
+
+def test_the_viewer_tells_screen_readers_which_photo_is_shown(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/")
+    tile(page, 1).click()
+    page.keyboard.press("ArrowRight")
+    live = page.locator("#viewer [aria-live=polite]")
+    assert live.count() == 1 and live.get_attribute("aria-atomic") == "true"
+    assert live.inner_text().split("\n") == ["2 / 10", CAPTION, "Istanbul, Türkiye · November 2026"]
+    # the counter still sits in the top left corner of the viewer
+    box = page.evaluate("document.getElementById('vcount').getBoundingClientRect().toJSON()")
+    assert box["left"] == 18 and box["top"] == 20
+
+
+def test_no_gap_for_missing_album_buttons(base_url_empty, open_page):
+    page = open_page(base_url_empty + "/photos/")
+    gap = page.evaluate("document.querySelector('header.phead').getBoundingClientRect().bottom - document.querySelector('h1').getBoundingClientRect().bottom")
+    assert gap == 6   # the header's own padding
+
+
 def test_viewer_fits_wide_and_tall_photos_at_375(base_url_full, open_page):
     page = open_page(base_url_full + "/photos/", width=375, height=700)
     for n in (3, 2):  # 16:9, then 2:3

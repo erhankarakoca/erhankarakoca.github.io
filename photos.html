@@ -39,8 +39,8 @@ js:
 {%- assign keys = keys | sort | reverse -%}
 <header class="phead">
   <h1>Photos</h1>
-  <div class="albums" id="albums" role="group" aria-label="Filter by album">
 {%- if keys.size > 0 %}
+  <div class="albums" id="albums" role="group" aria-label="Filter by album">
     <button type="button" class="chip on" data-a="all" aria-pressed="true">All<span>{{ total }}</span></button>
 {%- for key in keys %}
 {%- assign parts = key | split: "|" -%}
@@ -50,8 +50,8 @@ js:
 {%- if title == "" %}{% assign title = "Album" %}{% endif %}
     <button type="button" class="chip" data-a="{{ parts[2] }}" aria-pressed="false">{{ title | escape }}<span>{{ parts[3] }}</span></button>
 {%- endfor %}
-{%- endif %}
   </div>
+{%- endif %}
 </header>
 
 <div id="gallery">
@@ -99,10 +99,9 @@ js:
 
 <dialog class="viewer" id="viewer" aria-label="Photo viewer">
   <div class="stage" id="stage">
-    <div class="count" id="vcount"></div>
     <button type="button" class="vbtn close" id="vclose" aria-label="Close">✕</button>
     <img id="vimg" alt="">
-    <div class="vcap" id="vcap"><b></b><span></span></div>
+    <div class="vcap" id="vcap" aria-live="polite" aria-atomic="true"><div class="count" id="vcount"></div><b></b><span></span></div>
     <button type="button" class="vbtn prev" id="vprev" aria-label="Previous photo">←</button>
     <button type="button" class="vbtn next" id="vnext" aria-label="Next photo">→</button>
   </div>

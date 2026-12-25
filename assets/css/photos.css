@@ -2,7 +2,6 @@
 header.phead{padding:34px 0 6px}
 header.phead h1{font-size:clamp(40px,5.6vw,64px);font-weight:800;letter-spacing:-.035em;margin:0;line-height:1.02}
 .albums{display:flex;gap:8px;flex-wrap:wrap;margin-top:26px}
-.albums:empty{display:none}
 
 /* albums and justified rows: photos.js picks where each row ends so every row is close to --rh tall and
    fills the width exactly, in order (newest album first); a last row that is far from full keeps --rh.
@@ -18,13 +17,12 @@ section.album[hidden]{display:none}
 .tile{position:relative;flex:0 0 auto;width:calc(var(--rh) * var(--r));max-width:100%;height:var(--rh);min-width:0;padding:0;margin:0;border:0;border-radius:6px;overflow:hidden;background:#0c1022;cursor:zoom-in}
 .tile img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .6s cubic-bezier(.2,.7,.2,1),filter .3s}
 .tile:hover img{transform:scale(1.035);filter:brightness(1.06)}
-.tile:focus-visible{outline:2px solid var(--acc-ink);outline-offset:3px}
 
 /* viewer: near-black in both themes so photo colours look true */
 html:has(dialog[open]){overflow:hidden}
 dialog.viewer{position:fixed;inset:0;margin:0;padding:0;border:0;width:100vw;height:100vh;height:100svh;max-width:none;max-height:none;background:#040509;color:#f2f0ea;overflow:hidden}
 dialog.viewer::backdrop{background:#040509}
-.stage{position:relative;width:100%;height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;align-items:center;padding:58px 72px 20px;touch-action:pan-y}
+.stage{position:relative;width:100%;height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;align-items:center;padding:58px 72px 20px;touch-action:pan-y pinch-zoom}
 /* the picture is sized from its ratio (--r) and its real width (--w), so the thumbnail shown while the
    full photo loads fills exactly the space the full photo will take; never larger than the photo itself */
 .stage img{width:min(92vw,100%,calc(78vh * var(--r,1)),calc(78svh * var(--r,1)),calc(var(--w,9999) * 1px));aspect-ratio:var(--r,1);height:auto;max-width:100%;border-radius:3px;user-select:none;-webkit-user-drag:none}
@@ -34,7 +32,7 @@ dialog.viewer::backdrop{background:#040509}
 .vcap span:empty{display:none}
 .vbtn{position:absolute;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);color:#f2f0ea;font:inherit;font-size:20px;line-height:1;padding:0;cursor:pointer;transition:background .2s}
 .vbtn:hover{background:rgba(255,255,255,.14)}
-.vbtn:focus-visible{outline:2px solid #f2f0ea;outline-offset:3px}
+.vbtn:focus-visible{outline-color:#f2f0ea}
 .vbtn.prev{left:16px;top:50%;transform:translateY(-50%)}
 .vbtn.next{right:16px;top:50%;transform:translateY(-50%)}
 .vbtn.close{right:14px;top:10px;width:40px;height:40px;font-size:18px}

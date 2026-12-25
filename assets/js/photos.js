@@ -174,6 +174,11 @@
   // a click on the dark area around the photo closes it
   stage.addEventListener('click', function (e) { if (e.target === stage) dlg.close(); });
 
+  // zoomed in with two fingers, one finger moves the picture about, in every direction; it no longer swipes to the next photo
+  var vv = window.visualViewport;
+  function zoomed() { return !!vv && vv.scale > 1.01; }
+  if (vv) vv.addEventListener('resize', function () { stage.style.touchAction = zoomed() ? 'auto' : ''; });
+
   // swipe: more than 50 px sideways, and clearly more sideways than up or down
   var sx = null;
   var sy = null;
@@ -187,7 +192,7 @@
     var dx = e.clientX - sx;
     var dy = e.clientY - sy;
     sx = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) show(idx + (dx < 0 ? 1 : -1));
+    if (!zoomed() && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) show(idx + (dx < 0 ? 1 : -1));
   });
   stage.addEventListener('pointercancel', function () { sx = null; });
 })();

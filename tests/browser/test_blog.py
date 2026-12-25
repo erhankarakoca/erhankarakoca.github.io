@@ -1,3 +1,5 @@
+import pytest
+
 LONG = "/blog/2026/long/"
 TURKISH = "/blog/2026/turkish/"
 NO_OVERFLOW = "document.documentElement.scrollWidth <= innerWidth"
@@ -28,6 +30,21 @@ def test_filter(base_url_full, open_page):
     assert page.locator("a.post:visible").count() == 4
     assert page.locator(".yr:visible").count() == 2
     assert page.errors == []
+
+
+CONTRAST = """() => { const parse = (c) => { const [r, g, b, a = 1] = c.match(/[\\d.]+/g).map(Number); return [r, g, b, a]; };
+  const over = (f, a, b) => [0, 1, 2].map((i) => f[i] * a + b[i] * (1 - a)), lin = (v) => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
+  const lum = (c) => .2126 * lin(c[0]) + .7152 * lin(c[1]) + .0722 * lin(c[2]);
+  const page = parse(getComputedStyle(document.body).backgroundColor), glow = document.documentElement.dataset.theme === 'dark' ? [14, 22, 51] : [255, 250, 240];
+  return [...document.querySelectorAll('.chip span')].flatMap((s) => [page, glow].map((under) => { const chip = parse(getComputedStyle(s.parentElement).backgroundColor), c = getComputedStyle(s), text = parse(c.color);
+    const back = over(chip, chip[3], under), x = lum(over(text, text[3] * c.opacity, back)), y = lum(back); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); })); }"""
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_counts_in_the_filter_buttons_can_be_read(base_url_full, open_page, scheme):
+    for path in ("/blog/", "/photos/"):
+        ratios = open_page(base_url_full + path, color_scheme=scheme).evaluate(CONTRAST)
+        assert len(ratios) >= 6 and min(ratios) >= 4.5, ratios
 
 
 def test_toc(base_url_full, open_page):

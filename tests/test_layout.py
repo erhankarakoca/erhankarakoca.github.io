@@ -25,6 +25,27 @@ def test_every_page_has_the_menu(site_empty, index, path):
     assert s.body["class"] == ["page-" + NAVS[index]]
 
 
+def _current(site, path):
+    return {a["href"]: a["aria-current"] for a in soup(site, path).select("[aria-current]")}
+
+
+def test_the_current_menu_item_is_marked_for_screen_readers(site_empty, site_full):
+    for path in PAGES:
+        assert _current(site_empty, path) == {path: "page"}
+    assert _current(site_empty, "/404.html") == {}
+    # a post belongs to the Blog, but is not the Blog page
+    assert _current(site_full, "/blog/2026/long/") == {"/blog/": "true"}
+
+
+def test_every_page_has_one_main_part(site_empty, site_full):
+    pages = [soup(site_empty, path) for path in PAGES + ["/404.html"]] + [soup(site_full, "/blog/2026/long/")]
+    for s in pages:
+        main, = s.select("main")
+        assert main.select_one("h1") and len(s.select("h1")) == 1
+        # the menu and the footer are on every page, so they stay out of it
+        assert not main.select("nav.top, footer")
+
+
 def test_theme_script_runs_before_styles(site_empty):
     head = soup(site_empty, "/about/").head
     first = head.find("script")

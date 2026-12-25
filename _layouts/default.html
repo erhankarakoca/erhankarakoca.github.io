@@ -14,13 +14,16 @@
 {% endfor %}{% if page.math %}<link rel="stylesheet" href="/assets/vendor/katex-0.16.11/katex.min.css">
 {% endif %}</head>
 <body class="page-{{ page.nav }}">
+{% comment %} A page with own_nav: true brings its own menu and its own <main>. {% endcomment %}
 {% if page.own_nav %}{{ content }}
 <div class="wrap">
 {% include footer.html %}
 </div>
 {% else %}<div class="wrap">
 {% include nav.html %}
+<main>
 {{ content }}
+</main>
 {% include footer.html %}
 </div>
 {% endif %}
