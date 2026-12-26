@@ -145,9 +145,15 @@ def test_the_viewers_focus_ring_is_for_the_keyboard(base_url_full, open_page, by
     assert page.evaluate("window.__asked") == [[by == "keyboard", False]] * 2
 
 
-@pytest.mark.parametrize("edge", ["top", "bottom"])
+# what an iPhone says about its window: held sideways, clientHeight leaves out the 110 px that Safari's bars give free when they go; and innerHeight shrinks while
+# someone has zoomed in
+BARS_AWAY = "Object.defineProperty(document.documentElement, 'clientHeight', { get: () => innerHeight - 110 })"
+ZOOMED_IN = "(() => { const h = innerHeight / 2; Object.defineProperty(window, 'innerHeight', { get: () => h }); })()"
+
+
+@pytest.mark.parametrize("edge,window", [("top", None), ("bottom", None), ("bottom", BARS_AWAY), ("bottom", ZOOMED_IN)], ids=["top", "bottom", "bars-away", "zoomed-in"])
 @pytest.mark.parametrize("by", ["mouse", "keyboard"])
-def test_the_page_stays_where_it_was_when_the_viewer_closes(base_url_full, open_page, by, edge):
+def test_the_page_stays_where_it_was_when_the_viewer_closes(base_url_full, open_page, by, edge, window):
     # opened from a photo that the edge of the window cuts off: it gets the focus back, but the page does not scroll to show the rest of it
     page = open_page(base_url_full + "/photos/", height=500)
     page.evaluate("document.fonts.ready.then(() => 1)")
@@ -160,6 +166,8 @@ def test_the_page_stays_where_it_was_when_the_viewer_closes(base_url_full, open_
       scrollTo(0, scrollY + (edge === 'top' ? r.bottom - 80 : r.top + 80 - innerHeight)); const b = t.getBoundingClientRect(), from = Math.max(0, b.top), to = Math.min(innerHeight, b.bottom);
       return [b.left + b.width / 2, (from + to) / 2, to - from, b.height, scrollY]; }""", edge)
     assert seen == pytest.approx(80, abs=1) and height > 160
+    if window:
+        page.evaluate(window)
     page.mouse.click(x, y) if by == "mouse" else page.keyboard.press("Enter")
     page.wait_for_function("document.getElementById('viewer').open")
     assert page.evaluate("scrollY") == was
@@ -168,6 +176,24 @@ def test_the_page_stays_where_it_was_when_the_viewer_closes(base_url_full, open_
     page.click("#vclose") if by == "mouse" else page.keyboard.press("Escape")
     page.wait_for_function("window.__closed")
     assert page.evaluate(here) and page.evaluate("scrollY") == was
+
+
+def test_a_photo_that_a_turned_phone_moved_away_comes_back(base_url_full, open_page):
+    # tapped upright, closed sideways: the photos lie in other rows then, but the page has not moved with them. An iPhone never scrolls because a button gets the focus,
+    # so here it does not either: the page has to do it
+    page = open_page(base_url_full + "/photos/", width=402, height=714, touch=True, init_script="""(() => { const f = HTMLElement.prototype.focus;
+      HTMLElement.prototype.focus = function (o) { f.call(this, { ...o, preventScroll: true }); }; })();""")
+    page.evaluate("document.fonts.ready.then(() => 1)")
+    tile(page, 10).tap()
+    page.wait_for_function("document.getElementById('viewer').open")
+    page.set_viewport_size({"width": 874, "height": 402})
+    where = "(() => { const b = document.querySelectorAll('button.tile')[9].getBoundingClientRect(); return b.top >= innerHeight || b.bottom <= 0 ? 'outside' : b.top >= 0 && b.bottom <= innerHeight ? 'whole' : 'cut off'; })()"
+    page.wait_for_function(where + " === 'outside'")   # or this would test nothing
+    page.evaluate("document.getElementById('viewer').addEventListener('close', () => { window.__closed = true; })")
+    page.tap("#vclose")
+    page.wait_for_function("window.__closed")
+    assert page.evaluate(where) == "whole"
+    assert page.evaluate("document.activeElement === document.querySelectorAll('button.tile')[9]")
 
 
 def test_viewer_only_cycles_the_filtered_album(base_url_full, open_page):
