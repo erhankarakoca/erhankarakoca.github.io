@@ -11,7 +11,11 @@ const EARTH={
 uniform sampler2D uLand,uGround,uData;uniform float uHas,uTer,uCl,uT;uniform vec3 uTr,uTr2;
 const vec3 SUN=normalize(vec3(-.52,.62,.72));                   // from the upper left, in front of the globe
 const vec3 PLAIN=vec3(.553,.553,.363),FLAT=vec3(.5,0.,.206);    // without the terrain: its average colour, no relief, no clouds, an even sea
-const vec3 HALO=vec3(134.,170.,208.)/255.;
+const vec3 HALO=vec3(134.,170.,208.)/255.;const float HALOWIDTH=1.15,HALOSTRENGTH=.5416;
+// the look, mostly natural with a little porcelain: the land's own colours a little lifted (a power) and more vivid, under a breath of IVORY
+const float LIFT=.8936,VIVID=1.0864,GLAZE=.0128;const vec3 IVORY=vec3(.985,.965,.925);
+// the sea, from deep to shallow; the haze at the edge of the globe; and how strongly mountains, the shadow of the raised coasts, clouds, haze and Türkiye's amber show
+const vec3 DEEP=vec3(.1108,.2785,.4616),SHALLOW=vec3(.3554,.6323,.7154),HAZE=vec3(.7644,.8708,.9728);const float RELIEF=.2868,COASTSHADOW=.3752,CLOUDS=.6,HAZY=.73,AMBER=.7704;
 // the Earth at one place. ua: where that is on the maps, dx and dy: how that changes from pixel to pixel; n, v: the ground's normal and the way to the eye
 vec3 dayEarth(vec2 ua,vec2 dx,vec2 dy,vec3 n,vec3 v){
   float s=smoothstep(-.55,1.,dot(n,SUN)),glint=max(dot(reflect(-SUN,n),v),0.);
@@ -22,20 +26,20 @@ vec3 dayEarth(vec2 ua,vec2 dx,vec2 dy,vec3 n,vec3 v){
     ground=mix(ground,textureGrad(uGround,ut,tx,ty).rgb,uTer);data=mix(data,textureGrad(uData,ut,tx,ty).rgb,uTer);
     cloud=uTer*uCl*textureGrad(uData,ut+drift,tx,ty).g;below=uTer*uCl*textureGrad(uData,ut+drift+vec2(.004,.005),tx,ty).g;}
   float relief=data.r*2.-1.;
-  // the land: its natural colour, a little lifted and more vivid, under a breath of ivory; raised, with a dark foot and a light edge along the coast
-  vec3 land=mix(vec3(dot(ground,vec3(.30,.59,.11))),pow(ground,vec3(.8936)),1.0864);land=mix(land,vec3(.985,.965,.925),.0128);
-  land*=mix(vec3(.62,.66,.78),vec3(1.10,1.07,1.02),s)*(1.+.2868*relief);land*=1.-.13*(1.-smoothstep(.55,.98,near));
+  // the land: raised, with a dark foot and a light edge along the coast
+  vec3 land=mix(vec3(dot(ground,vec3(.30,.59,.11))),pow(ground,vec3(LIFT)),VIVID);land=mix(land,IVORY,GLAZE);
+  land*=mix(vec3(.62,.66,.78),vec3(1.10,1.07,1.02),s)*(1.+RELIEF*relief);land*=1.-.13*(1.-smoothstep(.55,.98,near));
   land+=vec3(1.,.98,.94)*.10*smoothstep(.5,.75,here.r)*(1.-smoothstep(.75,.99,near))*s;
   // the sea: deep, lighter over the shelves, with the raised land's shadow on it
   float shelf=clamp(.55*smoothstep(0.,.62,near)+1.5*data.b-.12,0.,1.);
-  vec3 sea=mix(vec3(.1108,.2785,.4616),vec3(.3554,.6323,.7154),shelf)*mix(vec3(.66,.72,.86),vec3(1.10,1.08,1.05),s)*(1.-.3752*shade*(1.-ld));
+  vec3 sea=mix(DEEP,SHALLOW,shelf)*mix(vec3(.66,.72,.86),vec3(1.10,1.08,1.05),s)*(1.-COASTSHADOW*shade*(1.-ld));
   // both glazed; clouds with their shadows; haze towards the edge
   vec3 c=mix(sea,land,ld)+(pow(glint,70.)*.34+pow(glint,8.)*.11)*(1.-.6*ld);
-  c=mix(c*(1.-.16*below),vec3(mix(.78,1.02,s)),.6*cloud);c=mix(c,vec3(.7644,.8708,.9728),.73*pow(1.-max(dot(n,v),0.),3.));
+  c=mix(c*(1.-.16*below),vec3(mix(.78,1.02,s)),CLOUDS*cloud);c=mix(c,HAZE,HAZY*pow(1.-max(dot(n,v),0.),3.));
   // Türkiye: amber in the west to rose in the east, with a soft light drifting across it and a deeper border
   float tb=uHas*textureGrad(uLand,ua,dx*2.6,dy*2.6).g;
   if(max(here.g,tb)>.002){float lon=ua.x*360.-180.,band=(lon-mod(uT*2.6,46.)-12.)/3.2;vec3 tc=mix(uTr,uTr2,.6*clamp((lon-26.)/19.,0.,1.));
-    c=mix(c,tc*(1.+.14*relief)*mix(.8,1.05,s),.7704*here.g)+tc*exp(-band*band)*here.g*.16;c=mix(c,.72*tc,.85*pow(clamp(4.*tb*(1.-tb),0.,1.),1.15));}
+    c=mix(c,tc*(1.+.14*relief)*mix(.8,1.05,s),AMBER*here.g)+tc*exp(-band*band)*here.g*.16;c=mix(c,.72*tc,.85*pow(clamp(4.*tb*(1.-tb),0.,1.),1.15));}
   return c;}
 // what a ray from the eye o along d (unit length) meets, in the viewer's axes: the Earth, a ball of radius 1 at 0, or the halo around it. The colour times how much
 // it covers, and how much that is (a): 1 on the Earth, about a half next to it, 0 far away. turn: from the viewer's axes to the Earth's; ahead: where the eye looks
@@ -44,8 +48,8 @@ vec4 earthAlong(vec3 o,vec3 d,mat3 turn,vec3 ahead){
   // the place met; beside the Earth, its nearest edge, so that the steps from pixel to pixel stay right up to there
   vec3 n=normalize(m-d*sqrt(max(1.-r2,0.))),p=turn*n;float lo=atan(p.x,p.z)/6.2831853,la=asin(clamp(p.y,-1.,1.))/3.1415927+.5;
   vec2 ua=vec2(lo+.5,la),ub=vec2(fract(lo+1.),la),dx=dFdx(ua),dy=dFdy(ua),dxb=dFdx(ub),dyb=dFdy(ub);if(abs(dxb.x)+abs(dyb.x)<abs(dx.x)+abs(dy.x)){dx=dxb;dy=dyb;}
-  // the halo: the far side of a shell 1.15 wide
-  float h=r2<1.3225?.5416*pow(clamp(dot(m+d*sqrt(1.3225-r2),ahead)/.575,0.,1.),2.1):0.;vec4 c=vec4(HALO*h,h);
+  // the halo: the far side of a shell around the Earth, seen from inside
+  float w2=HALOWIDTH*HALOWIDTH,h=r2<w2?HALOSTRENGTH*pow(clamp(2.*dot(m+d*sqrt(w2-r2),ahead)/HALOWIDTH,0.,1.),2.1):0.;vec4 c=vec4(HALO*h,h);
   if(cover>0.)c=mix(c,vec4(dayEarth(ua,dx,dy,n,-d),1.),cover);return c;}`,
 
   // The real coastlines: Natural Earth land (1:110m) from the world-atlas package, decoded from TopoJSON once per page and drawn into an
