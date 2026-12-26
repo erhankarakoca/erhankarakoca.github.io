@@ -288,14 +288,23 @@ def test_the_earth_comes_back_with_its_terrain(base_url_empty, open_page, case):
             held.pop().continue_()
         page.wait_for_function("!!EARTH.pics", polling=50, timeout=WAIT)   # not in step with frames: there are none
 
+    dive = lambda: page.evaluate("(at) => window.__sim.click(...at)", centre(page))
+    if case == "files in the dive":   # in the second one of the visit: the first click also draws a frame of the dissolve
+        assert dive()
+        run(page, 5.2)
+        assert page.evaluate("window.__sim.back()")
+        run(page, 4.2)
+        assert stage(page) == "globe"
     before, canvas = memory()
-    assert page.evaluate("(at) => window.__sim.click(...at)", centre(page))
+    assert dive()
     run(page, 1)
     if case == "files in the dive":
         arrive()
-    run(page, 2.1, frames=3)   # in the middle of the dissolve: its two pictures, nothing else
-    assert stage(page) == "in" and memory()[0] == pytest.approx(before + 2 * canvas)
-    run(page, 2.1)
+    # on the way down, in the middle of the dissolve, and while the signals swing into place: at most the dissolve's two pictures, nothing else
+    for seconds in (.5, 1.6, .9):
+        run(page, seconds, frames=3)
+        assert stage(page) == "in" and memory()[0] <= before + 2 * canvas + .001
+    run(page, 1.2)
     assert stage(page) == "helix"
     for _ in range({"opened at night": 1, "switched twice": 2}.get(case, 0)):
         page.click("#themeBtn")

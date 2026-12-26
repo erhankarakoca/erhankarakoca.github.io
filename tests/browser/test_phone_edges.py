@@ -16,9 +16,9 @@ UPRIGHT = {"width": 402, "height": 874, "insets": {"top": 62, "right": 0, "botto
 HOLDS = pytest.mark.parametrize("phone", [SIDEWAYS, UPRIGHT], ids=["sideways", "upright"])
 
 # every line of text, control, photo and scene panel that reaches out of the part between the insets (what scrolls in a box of its own counts as far as the box shows it)
-OUT = """({ top, right, left }) => { const out = [], see = (e, b) => { let l = b.left, r = b.right;
+OUT = """({ top, right, bottom, left }) => { const out = [], end = document.documentElement.scrollHeight - bottom, see = (e, b) => { let l = b.left, r = b.right;
     for (let p = e.parentElement; p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') { const q = p.getBoundingClientRect(); l = Math.max(l, q.left); r = Math.min(r, q.right); }
-    if (r > l && (l < left || r > innerWidth - right || b.top + scrollY < top)) out.push([e.tagName, e.textContent.trim().slice(0, 24), Math.round(l), Math.round(r), Math.round(b.top + scrollY)]); };
+    if (r > l && (l < left || r > innerWidth - right || b.top + scrollY < top || b.bottom + scrollY > end)) out.push([e.tagName, e.textContent.trim().slice(0, 24), Math.round(l), Math.round(r), Math.round(b.top + scrollY)]); };
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) { const n = walk.currentNode, e = n.parentElement, g = document.createRange(); if (!n.data.trim() || !e.checkVisibility()) continue; g.selectNodeContents(n); for (const b of g.getClientRects()) see(e, b); }
   for (const e of document.querySelectorAll('a, button, summary, img, .scene')) if (e.checkVisibility()) see(e, e.getBoundingClientRect());
