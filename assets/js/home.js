@@ -968,6 +968,8 @@ function journeySim(){
   addEventListener('three-ready',()=>{if(!flat)build();});addEventListener('themechange',mask);
   // data that arrives later (the globe's coastlines): a still frame is drawn again
   addEventListener('sim-redraw',()=>{if(still&&w)frame();});
+  // so is one that was lost with the graphics context, when that comes back (after Three.js has seen to it)
+  glc.addEventListener('webglcontextrestored',()=>setTimeout(()=>dispatchEvent(new Event('sim-redraw'))));
   // no Three.js: the flat scene, at once when it cannot be loaded, or after 8 s without an answer
   const giveUp=()=>{if(window.THREE||flat)return;flat=true;build();};
   addEventListener('three-failed',giveUp);setTimeout(giveUp,8000);

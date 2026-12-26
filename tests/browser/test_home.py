@@ -391,9 +391,11 @@ def test_night_is_the_same_after_a_look_at_the_day(base_url_empty, open_page):
     assert page.errors == []
 
 
+@pytest.mark.parametrize("still", [False, True])
 @pytest.mark.parametrize("scheme", ["dark", "light"])
-def test_a_lost_graphics_context_comes_back(base_url_empty, open_page, scheme):
-    page = open_home(open_page, base_url_empty, width=760, height=640, color_scheme=scheme)
+def test_a_lost_graphics_context_comes_back(base_url_empty, open_page, scheme, still):
+    # with reduced motion too, where no loop draws the next frame
+    page = open_home(open_page, base_url_empty, width=760, height=640, color_scheme=scheme, reduced_motion=still)
     if scheme == "light":
         wait_terrain(page)
     page.evaluate("""() => { const x = window.__lose = document.getElementById('gl').getContext('webgl2').getExtension('WEBGL_lose_context'); x.loseContext(); }""")
