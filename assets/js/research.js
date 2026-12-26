@@ -87,9 +87,9 @@ function steps(ctx,labels,active,extra,w){
 }
 
 /* ---------- the globe's Earth by day ----------
-   The same Earth as on Home (earth.js). WebGL 2 draws it on a small canvas of its own, just large enough for the Earth and its halo, and that goes into the
-   scene's picture before everything else; so it is in still pictures and on paper too. It starts when the globe is on the screen for the first time by day,
-   and gives its pictures back when the theme turns dark. draw() tells whether it has drawn: not at night, not without WebGL 2, and not while the
+   The same Earth as on Home (earth.js). WebGL 2 draws it on a small canvas of its own, just large enough for the Earth and its halo, and the scene copies that
+   into its picture; so it is in still pictures and on paper too. It starts when the globe is on the screen for the first time by day, and gives
+   its pictures back when the theme turns dark. draw() gives the canvas and its place in the scene, or null: at night, without WebGL 2, and while the
    graphics card is taken away; the scene then draws a flat globe itself. */
 const dayEarth=(()=>{
   const cv=document.createElement('canvas'),BLANK=new ImageData(1,1),u={};
@@ -117,24 +117,24 @@ const dayEarth=(()=>{
     EARTH.map().then(m=>{map=m;redraw();});return true;}
   new IntersectionObserver((es,o)=>{if(!es.some(e=>e.isIntersecting))return;o.disconnect();seen=true;redraw();}).observe(document.getElementById('sN'));
   addEventListener('themechange',()=>{if(gl&&!PAL.day&&!gl.isContextLost()){clear();cv.width=cv.height=1;}});
-  return {draw(ctx,cam,t){
-    if(!PAL.day||!seen||off||!gl&&!start()||gl.isContextLost())return false;
+  return {draw(cam,t,D){
+    if(!PAL.day||!seen||off||!gl&&!start()||gl.isContextLost())return null;
     if(map&&!mapped){put(0,map,true);mapped=true;}
     if(!terrain)terrain=EARTH.arrival(2048,STILL,(i,picture)=>put(1+i,picture));
     // D: the scene's pixels per CSS pixel. The canvas lies on whole pixels of the scene's, so that nothing is blurred
-    const D=ctx.getTransform().a,R=cam.s*D,half=Math.ceil(R*1.17)+1,x=Math.round(cam.cx*D)-half,y=Math.round(cam.cy*D)-half,n=2*half;
+    const R=cam.s*D,half=Math.ceil(R*1.17)+1,x=Math.round(cam.cx*D)-half,y=Math.round(cam.cy*D)-half,n=2*half;
     if(cv.width!==n){cv.width=cv.height=n;gl.viewport(0,0,n,n);}
     const cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
     gl.uniform3f(u.uAt,cam.cx*D-x,n-(cam.cy*D-y),R);gl.uniform1f(u.uF,cam.f);gl.uniformMatrix3fv(u.uTurn,false,[cy,0,-sy,-sp*sy,cp,-sp*cy,cp*sy,sp,cp*cy]);
     gl.uniform1f(u.uHas,mapped?1:0);gl.uniform1f(u.uTer,shown=terrain(t));gl.uniform1f(u.uT,t);
-    gl.drawArrays(gl.TRIANGLES,0,3);ctx.drawImage(cv,x/D,y/D,n/D,n/D);return true;},
+    gl.drawArrays(gl.TRIANGLES,0,3);return {cv,x:x/D,y:y/D,size:n/D};},
     // for checking: whether it has started, whether the land is there, and how much of the terrain
     dbg:()=>({started:!!gl,land:mapped,terrain:shown})};
 })();
 
 /* ===================== 02 NTN: globe with real land + routed data ===================== */
 function globeSim(){
-  const cam={yaw:-.35,pitch:.42,f:7,cx:0,cy:0,s:1};let extraYaw=0,pitchT=.42,hx=0,hy=0,hxT=0,hyT=0,stars=[];
+  const cam={yaw:-.35,pitch:.42,f:7,cx:0,cy:0,s:1},onEarth=document.createElement('canvas');let extraYaw=0,pitchT=.42,hx=0,hy=0,hxT=0,hyT=0,stars=[];
   const LC=(()=>{const v=[-.55,.5,-.67],n=Math.hypot(...v);return v.map(x=>x/n);})();
   const toV=(la,lo)=>{la*=Math.PI/180;lo*=Math.PI/180;return [Math.cos(la)*Math.sin(lo),Math.sin(la),-Math.cos(la)*Math.cos(lo)];};
   const ND=9000,ga=Math.PI*(3-Math.sqrt(5)),all=[];
@@ -229,12 +229,19 @@ function globeSim(){
       if(!seen||over)next(t);},
     draw(ctx,w,h,t){
       if(cut){STEPS.delete(ctx.canvas);cut=false;}   // the caption must not go on telling about what was cut off
-      if(dayEarth.draw(ctx,cam,t)){
-        // what lies over the Earth is drawn beside it in the day's ink, and on it in light colours; there its shadow, to the lower right as the coasts' own, keeps it
-        // easy to see on sand and snow. The Earth's edge is a little outside R, as seen from f radii away. Names belong to places on the Earth: whole, in its colours
-        const ink=PAL,r=cam.s*cam.f/Math.sqrt(cam.f*cam.f-1),on=new Path2D(),beside=new Path2D();let caption,names;on.arc(cam.cx,cam.cy,r,0,TAU);beside.rect(0,0,w,h);beside.arc(cam.cx,cam.cy,r,0,TAU);
-        for(const [pal,where] of [[ink,beside],[SHADOW,on],[ON_EARTH,on]]){ctx.save();ctx.clip(where,'evenodd');if(pal===SHADOW){ctx.translate(.8,.9);ctx.globalAlpha=.5;}
-          usePalette(pal);caption=this.over(ctx,w,t,names=[]);ctx.restore();}
+      const D=ctx.getTransform().a,E=dayEarth.draw(cam,t,D);
+      if(E){
+        // What lies over the globe is drawn beside the Earth in the day's ink, and on it in light colours over a faint shadow, to the lower right as the coasts'
+        // own, so that it is easy to see on sand and snow too. Not with clipping, which takes phones five times as long: the ink goes everywhere, is wiped off the
+        // Earth's disc, and the Earth comes in behind it; the light goes on a canvas of its own, is cut to the disc and laid on top. The disc is a little larger
+        // than R, as the Earth is seen from f radii away. Names belong to places on the Earth: they are whole, and in its colours
+        const ink=PAL,disc=new Path2D(),names=[],x=onEarth.getContext('2d');disc.arc(cam.cx,cam.cy,cam.s*cam.f/Math.sqrt(cam.f*cam.f-1),0,TAU);
+        const caption=this.over(ctx,w,t,[]);ctx.fillStyle='#000';ctx.globalCompositeOperation='destination-out';ctx.fill(disc);
+        ctx.globalCompositeOperation='destination-over';ctx.drawImage(E.cv,E.x,E.y,E.size,E.size);ctx.globalCompositeOperation='source-over';
+        if(onEarth.width!==E.cv.width)onEarth.width=onEarth.height=E.cv.width;
+        x.setTransform(D,0,0,D,-E.x*D,-E.y*D);x.clearRect(E.x,E.y,E.size,E.size);
+        x.save();x.translate(.8,.9);x.globalAlpha=.5;usePalette(SHADOW);this.over(x,w,t,[]);x.restore();usePalette(ON_EARTH);this.over(x,w,t,names);
+        x.fillStyle='#000';x.globalCompositeOperation='destination-in';x.fill(disc);x.globalCompositeOperation='source-over';ctx.drawImage(onEarth,E.x,E.y,E.size,E.size);
         for(const n of names)placeName(ctx,...n);
         usePalette(ink);caption();
       }else{this.flat(ctx,t);this.over(ctx,w,t)();}
