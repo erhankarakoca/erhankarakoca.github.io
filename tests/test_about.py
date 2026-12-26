@@ -46,8 +46,9 @@ def stray_emails(rel: str, text: str) -> list[str]:
 def test_about_text(site_empty):
     s = soup(site_empty, "/about/")
     assert s.h1.get_text(strip=True) == "Erhan Karakoca"
-    assert s.select_one("p.lead").get_text(strip=True) == (
-        "I'm a Senior Researcher at TÜBİTAK BİLGEM and a PhD researcher at Boğaziçi University.")
+    # the words are the owner's to change; the hobbies come before the degrees
+    assert s.select_one(".about .intro > p.lead").get_text(strip=True)
+    assert [x["id"] for x in s.select("section.area")] == ["outside", "education"]
     for link in s.select(".contact a"):
         assert link.b.get_text(strip=True), link
     for row in s.select(".edu .row"):   # any line of it may have been deleted, but not all
