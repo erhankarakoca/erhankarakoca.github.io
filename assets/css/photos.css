@@ -45,4 +45,10 @@ dialog.viewer::backdrop{background:#040509}
   .stage img{width:min(100%,calc(70vh * var(--r,1)),calc(70svh * var(--r,1)),calc(var(--w,9999) * 1px))}
   .vbtn.prev,.vbtn.next{top:auto;bottom:calc(18px + env(safe-area-inset-bottom));transform:none}
 }
+/* a phone held sideways: the photo gets all the room that its caption leaves (97 px: 63 for the caption, 14 above and 20 below), between the count and the close button too */
+@media (pointer:coarse) and (min-width:641px) and (max-height:500px){
+  dialog.viewer{height:100dvh}
+  .stage{padding-top:14px}
+  .stage img{width:min(100%,calc((100dvh - 97px) * var(--r,1)),calc(var(--w,9999) * 1px));max-height:100%;object-fit:contain}  /* a caption of two lines: contained */
+}
 @media (prefers-reduced-motion:reduce){.tile img,.vbtn{transition:none}.tile:hover img{transform:none}}

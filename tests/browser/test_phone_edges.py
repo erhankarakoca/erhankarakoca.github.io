@@ -69,6 +69,20 @@ def test_the_open_photo_stays_clear_of_the_edges(base_url_full, open_page, phone
     assert page.locator("#viewer").bounding_box() == {"x": 0, "y": 0, "width": w, "height": h}
 
 
+@pytest.mark.parametrize("height", [292, 402])   # with Safari's bars and without
+@pytest.mark.parametrize("n", [0, 1, 2])   # 3:2, 2:3 with a caption of its own, 16:9
+def test_a_photo_seen_sideways_leaves_room_for_its_caption(base_url_full, open_page, height, n):
+    page = open_phone(open_page, base_url_full, "/photos/", {**SIDEWAYS, "height": height}, touch=True)
+    page.locator("button.tile").nth(n).tap()
+    box = lambda part: page.locator(part).bounding_box()
+    photo, caption = box("#vimg"), box("#vcap b")
+    assert photo["y"] >= 0 and photo["y"] + photo["height"] <= caption["y"]
+    assert photo["height"] > .6 * height or photo["width"] > .6 * 874   # and it is as large as that allows
+    # beside the buttons and the count, which lie in the corners and at the sides
+    assert max(box("#vprev")["x"] + 46, box("#vcount")["x"] + box("#vcount")["width"]) <= photo["x"]
+    assert photo["x"] + photo["width"] <= min(box("#vnext")["x"], box("#vclose")["x"])
+
+
 def open_as_iphone(open_page, base, path, width=402, height=714, **kw):
     """The page with the rules for Safari on phones and tablets, which alone knows -webkit-touch-callout."""
     page = open_page(base + "/404.html", width=width, height=height, **kw)
