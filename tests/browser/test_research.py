@@ -699,6 +699,22 @@ def test_the_panels_fading_keeps_off_the_day_earth(base_url_empty, open_page, wi
         assert max(abs(a - b) for a, b in zip(seen.getpixel((x, y)), drawn)) <= 12, (x, y, seen.getpixel((x, y)), drawn)
 
 
+@pytest.mark.parametrize("width", [600, 768, 960, 1280])
+def test_no_part_of_the_caption_over_the_day_earth_is_pale(base_url_empty, open_page, width):
+    # the longest caption reaches towards the globe, where the panel's fading stops. If that lay over the caption, one half would be pale and the other dark
+    page = open_page(base_url_empty + "/research/", width=width, height=1000, color_scheme="light", init_script=RECORD + STEPPED)
+    page.wait_for_function("window.__coast", polling=50)
+    page.evaluate("document.fonts.ready.then(() => 1)")
+    page.locator("#sN").scroll_into_view_if_needed()
+    page.wait_for_function(f"() => {{ __step(10); return {SHOWN}; }}", polling=50, timeout=10000)
+    page.wait_for_function("() => { __step(10); return __text.sN.some((s) => s.startsWith('a user terminal on the ground')); }", polling=20, timeout=20000)
+    page.evaluate("__step(40)")   # it has faded in
+    panel = Image.open(io.BytesIO(page.locator(".scene.globe").screenshot())).convert("L")
+    end = 16 + page.evaluate("""() => { const x = document.createElement('canvas').getContext('2d'); x.font = '600 12px Manrope'; return x.measureText(__text.sN.find((s) => s.startsWith('a user'))).width; }""")
+    ink = [panel.crop((x, 40, x + 60, 60)).getextrema()[0] for x in range(16, int(end) - 60, 60)]   # the darkest pixel of every 60 px: 85 as it is drawn, 137 under the fading
+    assert len(ink) > 5 and max(ink) < 110, ink
+
+
 def test_the_day_earth_is_printed(base_url_empty, open_page):
     page = open_page(base_url_empty + "/research/", height=1400, color_scheme="light")
     page.wait_for_function(SHOWN, timeout=10000)
