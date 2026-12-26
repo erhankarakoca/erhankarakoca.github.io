@@ -1,4 +1,4 @@
-/* Home: the full-window hero with the 3D scene behind the menu and the text. Shared tokens, menu and .kicker live in site.css. */
+/* Home: the full-window hero with the 3D scene behind the menu and the text. Shared tokens and the menu live in site.css. */
 
 /* the hero paints its own sky, so the page behind it is plain (no corner glow) */
 body{background:var(--bg)}
@@ -55,8 +55,6 @@ html[data-theme=light]{--sky-top:#dce7f1;--sky-mid:#ecf1f5}
   }
 }
 @keyframes paper{to{background-color:var(--bg)}}
-/* the amber of small text, a little deeper than elsewhere: 4.5:1 on this sky, and on phones with the Earth fading out behind it */
-html[data-theme=light] .hero .kicker{color:#8f5306}
 html[data-theme=light] .hero{background:radial-gradient(80% 75% at 72% 48%,#fff 0%,rgba(255,255,255,0) 70%),linear-gradient(180deg,var(--sky-top) 0%,var(--sky-mid) 55%,var(--bg) 100%)}
 html[data-theme=light] .jback{background:rgba(255,255,255,.62);border-color:rgba(18,24,47,.22)}
 /* the flat scene (shown when 3D is not available) is turned into day by inverting it */

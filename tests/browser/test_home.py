@@ -377,7 +377,7 @@ def test_text_reads_well_on_the_day_sky(base_url_empty, open_page, width, height
     page = open_home(open_page, base_url_empty, width=width, height=height, color_scheme="light", reduced_motion=True)
     wait_terrain(page)
     page.evaluate("document.fonts.ready.then(() => 1)")
-    texts = page.evaluate("""() => ['.kicker', '.intro h1', '.intro p', 'nav .links a:not(.on)', '.cta a:not(.main)'].map((s) => { const e = document.querySelector(s), g = document.createRange();
+    texts = page.evaluate("""() => ['.intro h1', '.intro p', 'nav .links a:not(.on)', '.cta a:not(.main)'].map((s) => { const e = document.querySelector(s), g = document.createRange();
       g.selectNodeContents(e); const r = g.getBoundingClientRect(); return [s, getComputedStyle(e).color.match(/[\\d.]+/g).map(Number), [r.left, r.top, r.right, r.bottom]]; })""")
     page.add_style_tag(content=".hero .wrap *{visibility:hidden!important}")
     behind = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
@@ -403,8 +403,9 @@ def test_the_menu_reads_well_while_the_earth_is_behind_it(base_url_empty, open_p
         pixels = behind.crop([round(v) for v in box])
         worst = min(contrast(color, under) for _n, under in pixels.getcolors(1 << 24))
         assert worst >= 4.5, name
-    # below the menu it is the Earth in full
-    assert contrast((255, 255, 255), behind.getpixel((round(width * .8), 200))) > 2
+    # below the menu it is the Earth in full: sea, mountains or sand, none of them near the pale sky it covers
+    under = behind.getpixel((round(width * .8), 200))
+    assert max(abs(a - b) for a, b in zip(under, (228, 236, 243))) > 60, under
 
 
 def test_one_sky_for_the_page_and_the_scene(base_url_empty, open_page):
@@ -598,8 +599,8 @@ def test_phone(base_url_empty, open_page, width, height):
         wait_button(page, label)
         assert stage(page) == there
         # the sentence and the buttons, in one row, are on the first screen, below the scene
-        kicker, line, links, button = (page.evaluate(box, s) for s in (".kicker", ".intro p", ".cta", ".jback"))
-        assert scene["y1"] < kicker["top"] and line["bottom"] < links["top"] and links["bottom"] <= height
+        title, line, links, button = (page.evaluate(box, s) for s in (".intro h1", ".intro p", ".cta", ".jback"))
+        assert scene["y1"] < title["top"] and line["bottom"] < links["top"] and links["bottom"] <= height
         assert scene["y1"] - scene["y0"] > 200
         assert len(page.evaluate("[...new Set([...document.querySelectorAll('.cta a')].map((a) => a.getBoundingClientRect().top))]")) == 1
         # the round button sits in the scene's top right corner, and the first clock of the signal view keeps clear of it
@@ -632,14 +633,14 @@ def test_page_address_is_left_alone(site_empty, base_url_empty, open_page):
 
 def test_page_text_and_licences(site_empty):
     s = soup(site_empty, "/")
-    assert s.select_one("h1").get_text() == "Machine learning for wireless"
+    assert s.select_one("h1").get_text() == "Hi, I'm Erhan."
     assert [(a.get_text(), a["href"]) for a in s.select(".cta a")] == [("Research →", "/research/"), ("About me", "/about/"), ("Blog", "/blog/")]
     assert len(s.select("nav.top")) == 1 and s.select_one(".hero nav.top") is not None
     assert "Mockup" not in s.get_text()
     # the scene speaks for itself: no text besides the menu, the title, the sentence and the three buttons
     s.select_one(".hero nav.top").decompose()
     intro = s.select_one("#intro")
-    assert [(e.name, e.get("class")) for e in intro.find_all(recursive=False)] == [("div", ["kicker"]), ("h1", None), ("p", None), ("div", ["cta"])]
+    assert [(e.name, e.get("class")) for e in intro.find_all(recursive=False)] == [("h1", None), ("p", None), ("div", ["cta"])]
     assert list(s.select_one(".hero").stripped_strings) == list(intro.stripped_strings)
     for folder in ("assets/vendor/three-0.170.0", "assets/data/world-atlas-2.0.2"):
         assert (site_empty / folder / "LICENSE").exists()
