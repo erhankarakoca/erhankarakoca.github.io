@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from tests.conftest import CAPTION
@@ -178,8 +180,91 @@ def test_the_page_stays_where_it_was_when_the_viewer_closes(base_url_full, open_
     assert page.evaluate(here) and page.evaluate("scrollY") == was
 
 
+# where the page is, and where photo n is in the window; and time for the rows, which are laid out in an animation frame
+PLACE = "(n) => { const b = document.querySelectorAll('button.tile')[n].getBoundingClientRect(); return [scrollY, b.left, b.top, b.width, b.height].map(Math.round); }"
+FRAMES = "() => new Promise((done) => { let n = 3; (function f() { n-- ? requestAnimationFrame(f) : done(); })(); })"
+
+
+def open_photo(page, n):
+    """A click on photo n by its place in the window: Playwright's own click would scroll to it first."""
+    _y, left, top, _width, _height = page.evaluate(PLACE, n)
+    page.mouse.click(left + 20, top + 20)
+    page.wait_for_function("document.getElementById('viewer').open")
+    page.evaluate(FRAMES)
+
+
+def close_viewer(page):
+    """The page does its part in the close event, which comes a little after the viewer has gone: so wait for that."""
+    page.evaluate("() => { window.__closed = false; document.getElementById('viewer').addEventListener('close', () => { window.__closed = true; }, { once: true }); }")
+    page.click("#vclose")
+    page.wait_for_function("window.__closed")
+    page.evaluate(FRAMES)
+
+
+def test_the_page_stays_where_it_was_across_too(base_url_full, open_page):
+    # a page that someone has zoomed in on a phone can be moved across as well; here it is wider than the window instead
+    page = open_page(base_url_full + "/photos/", width=960, height=500)
+    page.add_style_tag(content="body{min-width:1500px}")
+    page.evaluate(FRAMES)
+    page.evaluate("() => { document.querySelectorAll('button.tile')[4].scrollIntoView({ block: 'center' }); scrollTo(260, scrollY); }")
+    was = page.evaluate("[scrollX, scrollY]")
+    assert was[0] == 260
+    page.mouse.click(480, 250)
+    page.wait_for_function("document.getElementById('viewer').open")
+    close_viewer(page)
+    assert page.evaluate("[scrollX, scrollY]") == was
+
+
+def open_large_album(open_page, base, **kw):
+    """The Photos page with 42 photos in the first album (its seven, six times over): long enough to be moved."""
+    page = open_page(base + "/404.html", **kw)
+
+    def answer(route):
+        r = route.fetch()
+        route.fulfill(response=r, body=re.sub(r'(<div class="rows">)(.*?)(\n    </div>)', lambda m: m[1] + m[2] * 6 + m[3], r.text(), count=1, flags=re.S))
+    page.route("**/photos/", answer)
+    page.goto(base + "/photos/")
+    page.evaluate("document.fonts.ready.then(() => 1)")
+    assert page.locator("button.tile").count() == 45
+    return page
+
+
+# A scrollbar that takes room, as on Windows: the viewer takes it away, so the page is wider while it is open. The browser of these tests has none; a margin that is away while
+# the viewer is open stands in for one
+SCROLLBAR = "html:not(:has(dialog[open])){padding-right:15px}"
+
+
+def test_a_scrollbar_that_takes_room_does_not_move_the_page(base_url_full, open_page):
+    page = open_large_album(open_page, base_url_full, width=960, height=800)
+    page.add_style_tag(content=SCROLLBAR)
+    check_rows_soon(page, 240)
+    moved = {}
+    for n in range(0, 45, 4):
+        page.evaluate("(n) => document.querySelectorAll('button.tile')[n].scrollIntoView({ block: 'center' })", n)
+        was = page.evaluate(PLACE, n)
+        open_photo(page, n)
+        close_viewer(page)
+        if page.evaluate(PLACE, n) != was:
+            moved[n] = was, page.evaluate(PLACE, n)
+    assert moved == {}
+
+
+def test_a_phone_turned_there_and_back_leaves_the_page_where_it_was(base_url_full, open_page):
+    # the rows wait while the viewer is open, so the page behind it is shorter sideways, and the browser cuts its place short: left alone, it would be at 1811 instead of 2126
+    page = open_large_album(open_page, base_url_full, width=402, height=714, touch=True)
+    page.evaluate("document.querySelectorAll('button.tile')[35].scrollIntoView({ block: 'center' })")
+    was = page.evaluate(PLACE, 35)
+    open_photo(page, 35)
+    for width, height in ((874, 402), (402, 714)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.evaluate(FRAMES)
+    close_viewer(page)
+    assert page.evaluate(PLACE, 35) == was
+    assert page.evaluate("document.activeElement === document.querySelectorAll('button.tile')[35]")
+
+
 def test_a_photo_that_a_turned_phone_moved_away_comes_back(base_url_full, open_page):
-    # tapped upright, closed sideways: the photos lie in other rows then, but the page has not moved with them. An iPhone never scrolls because a button gets the focus,
+    # tapped upright, closed sideways: the photos lie in other rows then, but the page has not moved with them. An iPhone does not scroll because a button gets the focus,
     # so here it does not either: the page has to do it
     page = open_page(base_url_full + "/photos/", width=402, height=714, touch=True, init_script="""(() => { const f = HTMLElement.prototype.focus;
       HTMLElement.prototype.focus = function (o) { f.call(this, { ...o, preventScroll: true }); }; })();""")
@@ -187,13 +272,55 @@ def test_a_photo_that_a_turned_phone_moved_away_comes_back(base_url_full, open_p
     tile(page, 10).tap()
     page.wait_for_function("document.getElementById('viewer').open")
     page.set_viewport_size({"width": 874, "height": 402})
-    where = "(() => { const b = document.querySelectorAll('button.tile')[9].getBoundingClientRect(); return b.top >= innerHeight || b.bottom <= 0 ? 'outside' : b.top >= 0 && b.bottom <= innerHeight ? 'whole' : 'cut off'; })()"
-    page.wait_for_function(where + " === 'outside'")   # or this would test nothing
-    page.evaluate("document.getElementById('viewer').addEventListener('close', () => { window.__closed = true; })")
-    page.tap("#vclose")
-    page.wait_for_function("window.__closed")
-    assert page.evaluate(where) == "whole"
+    page.evaluate(FRAMES)
+    was = page.evaluate("scrollY")
+    close_viewer(page)
+    check_rows(page, 240)   # the photo is looked for in the new rows
+    now, _left, top, _width, height = page.evaluate(PLACE, 9)
+    assert not was - height < now + top < was + 402   # it is outside of the window that the page had: or this would test nothing
+    assert top >= 0 and top + height <= 402
     assert page.evaluate("document.activeElement === document.querySelectorAll('button.tile')[9]")
+    page.set_viewport_size({"width": 402, "height": 714})   # the rows no longer wait
+    check_rows_soon(page, 140)
+
+
+# The close event comes a little after the viewer has closed, and Firefox often draws a frame before it. This holds it back for as many frames: after 2 the page has been told
+# of the gallery's new width, after 3 the new rows would be there as well
+LATE = """addEventListener('close', (e) => { if (!e.isTrusted) return; e.stopImmediatePropagation();
+  (function f(n) { n ? requestAnimationFrame(() => f(n - 1)) : e.target.dispatchEvent(new Event('close')); })(%d); }, true);"""
+
+
+@pytest.mark.parametrize("late", [0, 2, 3])
+def test_a_window_made_larger_while_a_photo_is_open_shows_it_again(late, base_url_full, open_page):
+    page = open_large_album(open_page, base_url_full, width=700, height=800, init_script=LATE % late)
+    page.add_style_tag(content=SCROLLBAR)
+    check_rows_soon(page, 240)
+    page.evaluate("document.querySelectorAll('button.tile')[24].scrollIntoView({ block: 'center' })")
+    open_photo(page, 24)
+    page.set_viewport_size({"width": 1080, "height": 900})   # not wider: from 1115 on the gallery no longer grows, and a scrollbar changes nothing
+    page.evaluate(FRAMES)
+    was = page.evaluate("scrollY")
+    close_viewer(page)
+    check_rows(page, 240)
+    now, _left, top, _width, height = page.evaluate(PLACE, 24)
+    assert not was - height < now + top < was + 900   # it is outside of the window that the page had: or this would test nothing
+    assert top >= 0 and top + height <= 900
+    page.set_viewport_size({"width": 700, "height": 800})   # the rows no longer wait
+    page.evaluate(FRAMES)
+    check_rows(page, 240)
+
+
+def test_a_turned_phone_leaves_the_page_alone_while_a_part_of_the_photo_can_be_seen(base_url_full, open_page):
+    page = open_page(base_url_full + "/photos/", width=402, height=714, touch=True)
+    page.evaluate("document.fonts.ready.then(() => 1)")
+    page.evaluate("scrollTo(0, 200)")
+    open_photo(page, 3)
+    page.set_viewport_size({"width": 874, "height": 402})
+    page.evaluate(FRAMES)
+    close_viewer(page)
+    now, _left, top, _width, height = page.evaluate(PLACE, 3)
+    assert 0 < top < 402 < top + height   # cut off
+    assert now == 200
 
 
 def test_viewer_only_cycles_the_filtered_album(base_url_full, open_page):
@@ -336,6 +463,25 @@ def release(routes):
             r.continue_()
         except Exception:  # the page already cancelled this request
             pass
+
+
+def test_a_photo_opened_again_before_the_close_event_is_not_mixed_up(base_url_full, open_page):
+    # as with Enter held down, which opens and closes in turn: the event of the first closing comes when the next photo is open already, and must not stop its full version
+    # from loading, nor forget where the focus has to go
+    page = open_page(base_url_full + "/photos/", init_script=LATE % 2)
+    held = []
+    hold_full_photos(page, held)
+    page.evaluate("""() => { const t = document.querySelectorAll('button.tile'), close = document.getElementById('vclose'); window.__events = 0;
+      document.getElementById('viewer').addEventListener('close', () => { window.__events++; }); t[1].click(); close.click(); t[2].click(); }""")
+    page.wait_for_function("window.__events === 1")
+    assert page.evaluate("document.getElementById('viewer').open")
+    release(held)
+    page.wait_for_function("document.getElementById('vimg').getAttribute('src').indexOf('/thumb/') < 0")
+    assert "/03" in vimg_src(page)
+    page.click("#vclose")
+    page.wait_for_function("window.__events === 2")
+    assert page.evaluate("document.activeElement === document.querySelectorAll('button.tile')[2]")
+    assert page.errors == []
 
 
 def test_quick_arrows_end_on_the_right_photo(base_url_full, open_page):

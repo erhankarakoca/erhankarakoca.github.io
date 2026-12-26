@@ -56,21 +56,21 @@
     flush(true);
   }
 
+  var lastWidth = 0; // the width that the rows are laid out for
   function layout() {
+    lastWidth = gallery.clientWidth;
     [].forEach.call(gallery.querySelectorAll('.rows'), layoutRow);
   }
 
-  var lastWidth = 0;
+  // The rows wait while a photo is open. The viewer takes the scrollbar away, and where scrollbars take room (Windows, Linux) the page is wider for as long: new rows then,
+  // and the old ones again on closing, would move the page. If the width is another one on closing, they are laid out there
   var frame = 0;
   function onResize() {
-    var w = gallery.clientWidth;
-    if (w === lastWidth) return;
-    lastWidth = w;
+    if (opener || gallery.clientWidth === lastWidth) return;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(layout);
   }
   layout();
-  lastWidth = gallery.clientWidth;
   if (window.ResizeObserver) new ResizeObserver(onResize).observe(gallery);
   else window.addEventListener('resize', onResize);
 
@@ -100,7 +100,8 @@
   var stage = document.getElementById('stage');
   var tiles = [];
   var idx = 0;
-  var opener = null;
+  var opener = null; // the photo that is open, and where the page was before
+  var place = [0, 0];
   var token = 0;
   var loader = null; // the one full-size load in flight
   var pending = 0; // timer that starts it after paging
@@ -108,18 +109,13 @@
 
   // Where the script puts the focus, the ring shows only if a key was used last. Most browsers see to that themselves. In Safari showModal() and close() move the
   // focus with the ring on, after a touch too, and what has the focus already keeps it as it is: so it is taken away first.
-  // Giving it back must not move the page when the window's edge only cuts the photo off, so the focus does not scroll. But a photo that is no longer in the window at
-  // all, because the phone was turned while the viewer was open, must come back. An iPhone did not scroll for the focus of a button (iOS 27.3), so that is done here.
-  // The window's height is the larger of two: on an iPhone clientHeight leaves out the room that Safari's bars give free when they go, and innerHeight shrinks while
-  // someone has zoomed in
+  // The page does not scroll for it: a photo that the window's edge cuts off must not move the page
   var keys = false;
   addEventListener('keydown', function () { keys = true; }, true);
   addEventListener('pointerdown', function () { keys = false; }, true);
   function focusOn(el) {
-    var box = el.getBoundingClientRect();
     if (document.activeElement === el) el.blur();
     el.focus({ focusVisible: keys, preventScroll: true });
-    if (box.bottom <= 0 || box.top >= Math.max(document.documentElement.clientHeight, innerHeight)) el.scrollIntoView({ block: 'center' });
   }
 
   /* The counter and caption change at once. The picture area shows this photo's thumbnail, scaled to the
@@ -165,6 +161,7 @@
     if (!tile) return;
     tiles = [].slice.call(gallery.querySelectorAll('section.album:not([hidden]) .tile'));
     opener = tile;
+    place = [scrollX, scrollY];
     show(tiles.indexOf(tile), true);
     dlg.showModal();
     focusOn(document.getElementById('vclose'));
@@ -182,10 +179,19 @@
     } else if (e.key === 'ArrowLeft') { e.preventDefault(); show(idx - 1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); show(idx + 1); }
   });
+  // As wide as when the photo was opened, the page goes back to its place, which it may have lost if a phone was turned and turned back. Otherwise the phone is turned now, or
+  // the window has changed: the rows are laid out for the new width first, and then the page goes to the photo if nothing of it is in the window
   dlg.addEventListener('close', function () {
+    if (dlg.open || !opener) return; // it comes a little late: with Enter held down the next photo is open already
     token++;
     cancelFull();
-    if (opener) focusOn(opener);
+    var turned = gallery.clientWidth !== lastWidth;
+    if (turned) layout();
+    var box = opener.getBoundingClientRect();
+    focusOn(opener);
+    if (!turned) scrollTo(place[0], place[1]);
+    else if (box.bottom <= 0 || box.top >= innerHeight) opener.scrollIntoView({ block: 'center' });
+    opener = null; // not before: Firefox can draw a frame between close() and this event, and the rows would not have waited
   });
   // a click on the dark area around the photo closes it, also beside an iPhone's notch, where the viewer is wider than its stage
   dlg.addEventListener('click', function (e) { if (e.target === stage || e.target === dlg) dlg.close(); });
