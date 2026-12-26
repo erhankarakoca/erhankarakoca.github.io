@@ -43,7 +43,8 @@ function mount(id,sim){
   const still=()=>{while(t<STILL_T){t+=1/60;sim.step(1/60,t);}draw();};
   const api={swap(s){sim=s;t=0;STEPS.delete(canvas);sim.resize(w,h);if(STILL)still();}};
   function resize(){const r=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);w=r.width;h=r.height;
-    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);sim.resize(w,h);if(STILL)still();}
+    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);sim.resize(w,h);
+    if(STILL)still();else if(t&&visible)draw();}   // at once: a new size empties the canvas, and the loop has drawn already in this frame
   frame.addEventListener('pointerdown',e=>{if(!sim.drag)return;drag=true;lx=e.clientX;ly=e.clientY;frame.style.cursor='grabbing';});
   for(const end of ['pointerup','pointercancel'])window.addEventListener(end,()=>{drag=false;frame.style.cursor='';});
   frame.addEventListener('pointermove',e=>{if(drag){sim.drag(e.clientX-lx,e.clientY-ly);if(STILL){sim.turned(t);draw();}}lx=e.clientX;ly=e.clientY;

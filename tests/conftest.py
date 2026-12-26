@@ -161,6 +161,11 @@ GPU_MEMORY = """(() => { const P = WebGL2RenderingContext.prototype, held = new 
   on('deleteRenderbuffer', (x) => held.delete(x)); window.__mb = () => [...held.values()].reduce((a, b) => a + b, 0) / 2 ** 20; })();"""
 
 
+# an observer that runs after the page's own one looks at a canvas in every frame in which its size changes, just before the browser paints: how many colours it has
+WATCH_RESIZE = """(id) => { window.__painted = []; new ResizeObserver(() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d');
+  x.drawImage(document.getElementById(id), 0, 0, 32, 32); __painted.push(new Set(new Uint32Array(x.getImageData(0, 0, 32, 32).data.buffer)).size); }).observe(document.getElementById(id)); }"""
+
+
 def contrast(ink, ground) -> float:
     """The WCAG contrast of a text colour (r, g, b, and opacity if it has one) on a ground colour (r, g, b), 1 to 21."""
     opacity = ink[3] if len(ink) > 3 else 1

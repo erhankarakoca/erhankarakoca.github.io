@@ -958,7 +958,8 @@ function journeySim(){
     if(!flat&&!window.THREE){sim=NONE;show();return;}
     sim=flat?skySim():journeySim();window.__sim=sim;show();if(w){sim.resize(w,h,lay);if(still)warm();}}
   function resize(){const r=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);w=r.width;h=r.height;
-    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);lay=layout(canvas);G3.terrainW=lay.narrow||widest<4096?2048:4096;mask();sim.resize(w,h,lay);if(still)warm();}
+    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);lay=layout(canvas);G3.terrainW=lay.narrow||widest<4096?2048:4096;mask();sim.resize(w,h,lay);
+    if(still)warm();else if(sim.gl&&visible)frame();}   // at once: a new size empties the canvas, and the loop has drawn already in this frame
   addEventListener('three-ready',()=>{if(!flat)build();});
   // data that arrives later (the globe's coastlines): a still frame is drawn again
   addEventListener('sim-redraw',()=>{if(still&&w)frame();});

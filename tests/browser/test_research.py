@@ -10,7 +10,7 @@ import re
 import pytest
 from PIL import Image
 
-from tests.conftest import GPU_MEMORY, soup
+from tests.conftest import GPU_MEMORY, WATCH_RESIZE, soup
 
 SCENES = ["sL", "sN", "sP", "sI", "sS"]
 TABS = ["A · Channel estimation", "B · Constellation recovery", "C · Neural receiver", "D · Constellation shaping"]
@@ -346,6 +346,19 @@ def test_phone(base_url_empty, open_page, width):
     for scene in SCENES:
         show(page, scene)
         assert page.locator("#" + scene).bounding_box()["width"] == width - 32 - 2   # side padding and the panel's border
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_no_empty_frame_while_the_window_changes_its_size(base_url_empty, open_page, scheme):
+    page = open_page(base_url_empty + "/research/", width=1000, height=1400, color_scheme=scheme)
+    show(page, "sN")
+    page.evaluate(WATCH_RESIZE, "sN")
+    for width in (980, 960, 940):
+        page.set_viewport_size({"width": width, "height": 1400})
+        page.wait_for_function("(w) => document.getElementById('sN').width === w - 34", arg=width, timeout=5000)
+    page.wait_for_function("__painted.length >= 3", timeout=5000)   # once for every size
+    assert min(page.evaluate("__painted")) > 30
     assert page.errors == []
 
 

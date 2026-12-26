@@ -9,7 +9,7 @@ import re
 import pytest
 from PIL import Image
 
-from tests.conftest import GPU_MEMORY, contrast, soup
+from tests.conftest import GPU_MEMORY, WATCH_RESIZE, contrast, soup
 
 READY = "() => window.__sim && window.__sim.gl && G3.land"
 # frames are slow when the whole suite runs at once, so waits for something that should come soon are long
@@ -323,6 +323,19 @@ def test_a_lost_graphics_context_comes_back(base_url_empty, open_page, scheme):
     page.wait_for_function(f"() => !document.getElementById('gl').getContext('webgl2').isContextLost() && ({COLOURS})('gl') > 100", timeout=WAIT)
     if scheme == "light":   # with its terrain
         page.wait_for_function(f"() => {{ const n = ({GROUND})(); return n.sea > .2 && n.sand > .05 && n.green > .1; }}", timeout=WAIT)
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_no_empty_frame_while_the_window_changes_its_size(base_url_empty, open_page, scheme):
+    page = open_home(open_page, base_url_empty, width=760, height=640, color_scheme=scheme)
+    page.wait_for_function("window.__sim.dbg().gT > .1", timeout=WAIT)
+    page.evaluate(WATCH_RESIZE, "gl")
+    for width in (780, 800, 820):
+        page.set_viewport_size({"width": width, "height": 640})
+        page.wait_for_function("(w) => document.getElementById('gl').width === w", arg=width, timeout=WAIT)
+    page.wait_for_function("__painted.length >= 3", timeout=WAIT)   # once for every size
+    assert min(page.evaluate("__painted")) > 30
     assert page.errors == []
 
 
