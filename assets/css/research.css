@@ -46,6 +46,8 @@ html[data-theme=light] .tabs button.on{color:var(--on-acc)}
   .scene{height:310px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   /* pixelated: Chromium then prints the finished picture; otherwise it repeats the drawing's steps and paints clearRect white */
   .scene canvas{object-fit:contain;image-rendering:pixelated}
+  /* a fading with a hole in it is printed as hard bands */
+  html[data-theme=light] .scene.globe::before,html[data-theme=light] .scene.globe::after{content:none}
   html[data-theme=dark] .scene{--acc-ink:#ffb547;color:#ece8de}
   .tabs button.on{color:var(--on-acc)}
 }

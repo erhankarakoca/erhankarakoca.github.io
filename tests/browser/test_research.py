@@ -705,6 +705,9 @@ def test_the_day_earth_is_printed(base_url_empty, open_page):
     page.evaluate("dispatchEvent(new Event('beforeprint'))")   # draws every scene once, in its own canvas: the picture that goes on paper
     seen = page.evaluate(SHOWS)
     assert seen["sea"] > 9000 and seen["sand"] > 2500, seen
+    # without the panel's fading, which would be printed as hard bands because of the hole in it
+    page.emulate_media(media="print")
+    assert page.evaluate("['::before', '::after'].map((e) => getComputedStyle(document.querySelector('.scene.globe'), e).content)") == ["none", "none"]
     assert page.errors == []
 
 
