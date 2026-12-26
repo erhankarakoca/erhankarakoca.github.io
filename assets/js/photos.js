@@ -107,13 +107,14 @@
   var PAGING_DELAY = 150;
 
   // Where the script puts the focus, the ring shows only if a key was used last. Most browsers see to that themselves. In Safari showModal() and close() move the
-  // focus with the ring on, after a touch too, and what has the focus already keeps it as it is: so it is taken away first
+  // focus with the ring on, after a touch too, and what has the focus already keeps it as it is: so it is taken away first. To give it back is a new focus, for which
+  // the page would scroll if the window's edge cuts the photo off: it must stay where it is
   var keys = false;
   addEventListener('keydown', function () { keys = true; }, true);
   addEventListener('pointerdown', function () { keys = false; }, true);
   function focusOn(el) {
     if (document.activeElement === el) el.blur();
-    el.focus({ focusVisible: keys });
+    el.focus({ focusVisible: keys, preventScroll: true });
   }
 
   /* The counter and caption change at once. The picture area shows this photo's thumbnail, scaled to the

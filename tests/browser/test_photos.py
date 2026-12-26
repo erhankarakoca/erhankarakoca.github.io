@@ -145,6 +145,31 @@ def test_the_viewers_focus_ring_is_for_the_keyboard(base_url_full, open_page, by
     assert page.evaluate("window.__asked") == [[by == "keyboard", False]] * 2
 
 
+@pytest.mark.parametrize("edge", ["top", "bottom"])
+@pytest.mark.parametrize("by", ["mouse", "keyboard"])
+def test_the_page_stays_where_it_was_when_the_viewer_closes(base_url_full, open_page, by, edge):
+    # opened from a photo that the edge of the window cuts off: it gets the focus back, but the page does not scroll to show the rest of it
+    page = open_page(base_url_full + "/photos/", height=500)
+    page.evaluate("document.fonts.ready.then(() => 1)")
+    here = "document.activeElement === document.querySelectorAll('button.tile')[4]"
+    if by == "keyboard":
+        while not page.evaluate(here):
+            page.keyboard.press("Tab")
+    # scroll until 80 px of it can be seen; x, y: the middle of these
+    x, y, seen, height, was = page.evaluate("""(edge) => { const t = document.querySelectorAll('button.tile')[4], r = t.getBoundingClientRect();
+      scrollTo(0, scrollY + (edge === 'top' ? r.bottom - 80 : r.top + 80 - innerHeight)); const b = t.getBoundingClientRect(), from = Math.max(0, b.top), to = Math.min(innerHeight, b.bottom);
+      return [b.left + b.width / 2, (from + to) / 2, to - from, b.height, scrollY]; }""", edge)
+    assert seen == pytest.approx(80, abs=1) and height > 160
+    page.mouse.click(x, y) if by == "mouse" else page.keyboard.press("Enter")
+    page.wait_for_function("document.getElementById('viewer').open")
+    assert page.evaluate("scrollY") == was
+    # the photo has the focus as soon as the viewer is closed; what the page itself does then comes with the close event
+    page.evaluate("document.getElementById('viewer').addEventListener('close', () => { window.__closed = true; })")
+    page.click("#vclose") if by == "mouse" else page.keyboard.press("Escape")
+    page.wait_for_function("window.__closed")
+    assert page.evaluate(here) and page.evaluate("scrollY") == was
+
+
 def test_viewer_only_cycles_the_filtered_album(base_url_full, open_page):
     page = open_page(base_url_full + "/photos/")
     page.click("#albums button:has-text('Album B')")
