@@ -280,6 +280,27 @@ def test_text_reads_well_on_the_day_sky(base_url_empty, open_page, width, height
         assert worst >= 4.5, (name, worst)
 
 
+@pytest.mark.parametrize("width,height", [(1280, 900), (402, 730)])
+def test_the_menu_reads_well_while_the_earth_is_behind_it(base_url_empty, open_page, width, height):
+    # in the middle of a dive by day: the Earth, as dark as the words, fills the scene up to the top of the window
+    page = open_home(open_page, base_url_empty, width=width, height=height, color_scheme="light")
+    wait_terrain(page)
+    page.evaluate("document.fonts.ready.then(() => 1)")
+    page.evaluate("window.requestAnimationFrame = () => 0")   # the page's own loop stops; the scene stays where the next line leaves it
+    page.wait_for_timeout(200)
+    page.evaluate("() => { const z = layout(document.getElementById('hero')).Z; __dive(4, z.x0 + (z.x1 - z.x0) * .62, z.y0 + (z.y1 - z.y0) * .55, 6.8); }")
+    words = page.evaluate("""() => [...document.querySelectorAll('.brand,nav .links a')].filter((e) => e.offsetParent).map((e) => { const g = document.createRange(); g.selectNodeContents(e); const r = g.getBoundingClientRect();
+      return [e.textContent, getComputedStyle(e).color.match(/[\\d.]+/g).map(Number), [r.left, r.top, r.right, r.bottom]]; })""")
+    page.add_style_tag(content=".hero .wrap *{visibility:hidden!important}")
+    behind = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+    for name, color, box in words:
+        pixels = behind.crop([round(v) for v in box])
+        worst = min(contrast(color, under) for _n, under in pixels.getcolors(1 << 24))
+        assert worst >= 4.5, name
+    # below the menu it is the Earth in full
+    assert contrast((255, 255, 255), behind.getpixel((round(width * .8), 200))) > 2
+
+
 def test_one_sky_for_the_page_and_the_scene(base_url_empty, open_page):
     page = open_home(open_page, base_url_empty, color_scheme="light", reduced_motion=True)
     wait_terrain(page)
