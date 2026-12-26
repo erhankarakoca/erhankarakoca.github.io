@@ -275,23 +275,21 @@ G3.rib=function(scene,N){const T=THREE,P=new Float32Array(N*12),Q=new Float32Arr
 // behind it. The canvas is copied into an image, and one pass over the whole canvas paints the day from that: the sky, with the colours of the CSS behind the hero
 // (home.css), the Earth in its own colours (earth.js), and the light on top. L: the light at this pixel, without the night sky's own glow (see G3.background);
 // a: its strength; h: its hue. Off the Earth light becomes ink: the stronger the light, the more ink, in a deeper shade of its hue; near-white light becomes
-// navy. The Earth is dark, so on it light stays light: a little brightens the ground, a lot shows in its own colour. There it also throws a faint shadow to the
-// lower right, as the raised coasts do, so that satellites and links are easy to see on sand and snow too.
-const DAYFS=`uniform sampler2D tN;uniform vec2 uRes;uniform vec3 uTop,uMid,uBot,uEye,uAhead;uniform mat3 uTurn;uniform float uE,uPR;varying vec3 vD;${EARTH.glsl}
-vec3 light(vec2 at,float d){return max(texture2D(tN,at/uRes).rgb-mix(vec3(14.,22.,51.),vec3(7.,11.,26.),d)/255.,0.);}
-float most(vec3 c){return max(c.r,max(c.g,c.b));}
+// navy. The Earth is dark, so on it light stays light: a little brightens the ground, a lot shows in its own colour.
+const DAYFS=`uniform sampler2D tN;uniform vec2 uRes;uniform vec3 uTop,uMid,uBot,uEye,uAhead;uniform mat3 uTurn;uniform float uE;varying vec3 vD;${EARTH.glsl}
 void main(){vec2 at=gl_FragCoord.xy,uv=at/uRes;float d=clamp(length((at-vec2(.72,.52)*uRes)/(vec2(.8,.75)*uRes))/.7,0.,1.);
-  vec3 L=light(at,d);float a=most(L);vec3 h=L/max(a,1e-4);float sat=smoothstep(.12,.45,1.-min(h.r,min(h.g,h.b)));
+  vec3 L=max(texture2D(tN,uv).rgb-mix(vec3(14.,22.,51.),vec3(7.,11.,26.),d)/255.,0.);float a=max(L.r,max(L.g,L.b));vec3 h=L/max(a,1e-4);
+  float sat=smoothstep(.12,.45,1.-min(h.r,min(h.g,h.b)));
   vec3 sky=uv.y>.45?mix(uMid,uTop,(uv.y-.45)/.55):mix(uBot,uMid,uv.y/.45);
   vec4 E=uE>.5?earthAlong(uEye,normalize(vD),uTurn,uAhead):vec4(0.);
-  vec3 b=mix(vec3(1.),sky,d)*(1.-E.a)+E.rgb;if(E.a>.93)b*=1.-.5*max(most(light(at+vec2(-1.6,1.6)*uPR,d))-a,0.);
+  vec3 b=mix(vec3(1.),sky,d)*(1.-E.a)+E.rgb;
   vec3 ink=mix(b,mix(vec3(36.,48.,79.)/255.,pow(h,vec3(1.6))*.85,sat),clamp(a*1.3,0.,1.));
   vec3 lit=mix(1.-(1.-b)*(1.-clamp(L*1.15,0.,1.)),mix(h,pow(h,vec3(1.35)),sat),smoothstep(.12,.6,a));
   gl_FragColor=vec4(mix(ink,lit,smoothstep(.93,1.,E.a)),1.);}`;
 // draw a scene on the canvas. E: the Earth in it, if there is one (see paint)
 G3.draw=function(scene,cam,E){const r=this.renderer();r.render(scene,cam);if(DAY())(this.day=this.day||this.makeDay()).paint(cam,E);};
 G3.makeDay=function(){const T=THREE,r=this.renderer(),still=matchMedia('(prefers-reduced-motion: reduce)').matches,sz=new T.Vector2(),v1=value=>({value}),v3=()=>v1(new T.Vector3());
-  const u={tN:v1(null),uRes:v1(new T.Vector2()),uPR:v1(1),uTop:v3(),uMid:v3(),uBot:v3(),uE:v1(0),uInv:v1(new T.Matrix4()),uEye:v3(),uAhead:v3(),uTurn:v1(new T.Matrix3()),
+  const u={tN:v1(null),uRes:v1(new T.Vector2()),uTop:v3(),uMid:v3(),uBot:v3(),uE:v1(0),uInv:v1(new T.Matrix4()),uEye:v3(),uAhead:v3(),uTurn:v1(new T.Matrix3()),
     uLand:v1(null),uHas:v1(0),uGround:v1(null),uData:v1(null),uTer:v1(0),uCl:v1(1),uT:v1(0),uTr:v3(),uTr2:v3()};
   const pass=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:u,depthTest:false,depthWrite:false,fragmentShader:DAYFS,
     vertexShader:'uniform mat4 uInv;uniform vec3 uEye;varying vec3 vD;void main(){vec4 f=uInv*vec4(position.xy,1.,1.);vD=f.xyz/f.w-uEye;gl_Position=vec4(position.xy,0.,1.);}'}));
@@ -303,7 +301,7 @@ G3.makeDay=function(){const T=THREE,r=this.renderer(),still=matchMedia('(prefers
   return {
     // E: the group that turns with the Earth (spin), the map of land as a texture or null (land), how much of the clouds shows (clouds), and the globe's time (t)
     paint(cam,E){r.getDrawingBufferSize(sz);
-      if(!sketch||sketch.image.width!==sz.x||sketch.image.height!==sz.y){if(sketch)sketch.dispose();sketch=u.tN.value=new T.FramebufferTexture(sz.x,sz.y);u.uRes.value.copy(sz);u.uPR.value=G3.pr;}
+      if(!sketch||sketch.image.width!==sz.x||sketch.image.height!==sz.y){if(sketch)sketch.dispose();sketch=u.tN.value=new T.FramebufferTexture(sz.x,sz.y);u.uRes.value.copy(sz);}
       G3.copy(sketch);
       if(pal!==PAL){pal=PAL;const css=getComputedStyle(document.documentElement),c=new T.Color();
         for(const [k,name] of [['uTop','--sky-top'],['uMid','--sky-mid'],['uBot','--bg']])u[k].value.setFromColor(c.set(css.getPropertyValue(name).trim()));

@@ -32,6 +32,19 @@ GROUND = """() => { const g = document.getElementById('gl'), c = document.create
   for (let i = 0; i < d.length; i += 4) { const [r, g, b] = [d[i], d[i + 1], d[i + 2]]; if (.2126 * r + .7152 * g + .0722 * b > 200) continue; all++;
     if (b > r + 30 && b > g + 15) n.sea++; else if (r > 225 && g > 100 && g < 190 && b < 110) n.amber++; else if (r > 190 && r > g + 20 && g > b + 20) n.sand++; else if (g > b + 25 && r < 190) n.green++; }
   for (const k in n) n[k] = +(n[k] / all).toFixed(3); return n; }"""
+# the still picture by day, and the same with nothing but the Earth in it. In the Earth's radii (its area in squares of them): how far the middle of Türkiye's amber
+# lies east (right) and south (down) of the point that the scene calls Istanbul, and how much of the Earth the satellites, links and signals make lighter or darker
+MARKS = """() => { const gl = document.getElementById('gl'), W = gl.width, light = (d, i) => .2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2];
+  const picture = () => { window.__sim.render(0); const c = document.createElement('canvas'); c.width = W; c.height = gl.height; const x = c.getContext('2d'); x.drawImage(gl, 0, 0); return x.getImageData(0, 0, W, gl.height).data; };
+  const all = picture(), draw = G3.draw;
+  G3.draw = function (scene, cam, E) { const off = []; scene.traverse((o) => { if (o.visible && (o.isPoints || o.isMesh) && o.parent !== E.spin) off.push(o); });
+    for (const o of off) o.visible = false; draw.call(this, scene, cam, E); for (const o of off) o.visible = true; };
+  const earth = picture(), [ix, iy] = window.__sim.dbg().g.ist; G3.draw = draw;
+  let left = 1e9, right = 0, n = 0, x = 0, y = 0, lighter = 0, darker = 0;
+  for (let i = 0; i < earth.length; i += 4) { const was = light(earth, i), by = light(all, i) - was, X = i / 4 % W, Y = i / 4 / W | 0; if (was > 200) continue;   // sky
+    left = Math.min(left, X); right = Math.max(right, X); if (by > 40) lighter++; if (by < -25) darker++;
+    if (earth[i] > 225 && earth[i + 1] > 100 && earth[i + 1] < 190 && earth[i + 2] < 110) { n++; x += X; y += Y; } }
+  const R = (right - left) / 2; return { east: (x / n - ix) / R, south: (y / n - iy) / R, lighter: lighter / R / R, darker: darker / R / R }; }"""
 # run 4 s, click right of the text, run to the first time given; with a second time, go back up then and run to that one
 DIVE = """(times) => { const r = document.getElementById('hero').getBoundingClientRect();
   const o = window.__dive(4, r.width * .75, r.height * .5, ...times); return { ok: o.ok, ok2: o.ok2, stage: o.dbg.stage }; }"""
@@ -317,6 +330,37 @@ def test_the_earth_with_and_without_its_terrain(base_url_empty, open_page, answe
     page.click(".jback")
     assert stage(page) == "helix" and page.evaluate(COLOURS, "gl") > 100
     assert [e for e in page.errors if "Failed to load resource" not in e] == []
+
+
+def still_day(open_page, base, **kw):
+    page = open_home(open_page, base, color_scheme="light", reduced_motion=True, **kw)
+    wait_terrain(page)
+    return page
+
+
+def test_the_day_earth_lies_where_the_scene_has_it(base_url_empty, open_page):
+    # the Earth by day is painted apart from its satellites. The middle of Türkiye is 6 degrees east and 2 degrees south of Istanbul: 0.08 and 0.04 of the
+    # Earth's radius on this picture, where both are near the middle
+    seen = still_day(open_page, base_url_empty).evaluate(MARKS)
+    assert (seen["east"], seen["south"]) == pytest.approx((.08, .04), abs=.05)
+
+
+def test_satellites_and_links_are_light_on_the_day_earth(base_url_empty, open_page):
+    seen = still_day(open_page, base_url_empty, width=402, height=730).evaluate(MARKS)
+    assert seen["lighter"] > .015 and seen["darker"] < .005, seen   # and they throw no shadow
+
+
+def test_the_dissolve_glows_amber_and_rose_by_day(base_url_empty, open_page):
+    # at night its edge is added light; on a light picture that would burn out to white. At this moment the edge has left the Earth and has not reached the
+    # signals' own amber and rose: without it there is next to none of either
+    page = open_home(open_page, base_url_empty, width=760, height=640, color_scheme="light")
+    wait_terrain(page)
+    stop(page)
+    amber, rose, white = page.evaluate("""([x, y]) => { __dive(4, x, y, 7.2); const g = document.getElementById('gl'), c = document.createElement('canvas'); c.width = g.width; c.height = g.height; const o = c.getContext('2d');
+      o.drawImage(g, 0, 0); const d = o.getImageData(0, 0, c.width, c.height).data, n = [0, 0, 0];
+      for (let i = 0; i < d.length; i += 4) { const [r, g, b] = [d[i], d[i + 1], d[i + 2]]; if (r > 235 && g > 150 && g < 200 && b < 110) n[0]++; else if (r > 235 && g > 80 && g < 150 && b > 90 && b < 190) n[1]++; else if (Math.min(r, g, b) > 252) n[2]++; }
+      return n.map((v) => v / d.length * 4); }""", centre(page))
+    assert stage(page) == "in" and amber > .001 and rose > .003 and white < .025, (amber, rose, white)
 
 
 @pytest.mark.parametrize("width,height", [(1280, 900), (402, 730)])
