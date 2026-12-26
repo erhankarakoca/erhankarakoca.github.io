@@ -123,8 +123,8 @@ import numpy as np
 
 ### A figure with a caption
 
-Put the picture in `assets/img/` (make the folder if it is not there yet) and write this HTML in the post, with empty
-lines around it:
+Put the picture in `assets/img/` and write this HTML in the post, with empty lines around it. (The folder `earth` in there
+belongs to the globes on Home and Research; leave it as it is.)
 
 ```html
 <figure>
