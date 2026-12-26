@@ -20,9 +20,9 @@ section.album[hidden]{display:none}
 
 /* viewer: near-black in both themes so photo colours look true */
 html:has(dialog[open]){overflow:hidden}
-dialog.viewer{position:fixed;inset:0;margin:0;padding:0;border:0;width:100vw;height:100vh;height:100svh;max-width:none;max-height:none;background:#040509;color:#f2f0ea;overflow:hidden}
+dialog.viewer{position:fixed;inset:0;margin:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);border:0;width:100vw;height:100vh;height:100svh;max-width:none;max-height:none;background:#040509;color:#f2f0ea;overflow:hidden}
 dialog.viewer::backdrop{background:#040509}
-.stage{position:relative;width:100%;height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;align-items:center;padding:58px 72px 20px;touch-action:pan-y pinch-zoom}
+.stage{position:relative;width:100%;height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;align-items:center;padding:58px 72px max(20px,env(safe-area-inset-bottom));touch-action:pan-y pinch-zoom}
 /* the picture is sized from its ratio (--r) and its real width (--w), so the thumbnail shown while the
    full photo loads fills exactly the space the full photo will take; never larger than the photo itself */
 .stage img{width:min(92vw,100%,calc(78vh * var(--r,1)),calc(78svh * var(--r,1)),calc(var(--w,9999) * 1px));aspect-ratio:var(--r,1);height:auto;max-width:100%;border-radius:3px;user-select:none;-webkit-user-drag:none}
@@ -41,8 +41,8 @@ dialog.viewer::backdrop{background:#040509}
 @media (max-width:640px){
   .rows{--rh:140px;gap:6px}
   .ahead h2{font-size:21px}
-  .stage{padding:54px 12px 84px}
+  .stage{padding:54px 12px calc(84px + env(safe-area-inset-bottom))}
   .stage img{width:min(100%,calc(70vh * var(--r,1)),calc(70svh * var(--r,1)),calc(var(--w,9999) * 1px))}
-  .vbtn.prev,.vbtn.next{top:auto;bottom:18px;transform:none}
+  .vbtn.prev,.vbtn.next{top:auto;bottom:calc(18px + env(safe-area-inset-bottom));transform:none}
 }
 @media (prefers-reduced-motion:reduce){.tile img,.vbtn{transition:none}.tile:hover img{transform:none}}

@@ -15,11 +15,12 @@ const gauss=R=>()=>{let u=0;while(!u)u=R();return Math.sqrt(-2*Math.log(u))*Math
 const WHITE=[255,255,255];
 function glowDot(ctx,x,y,r,c,a,gr){ctx.globalCompositeOperation='lighter';const R=r*(gr||4),g=ctx.createRadialGradient(x,y,0,x,y,R);g.addColorStop(0,C(c,.4*a));g.addColorStop(1,C(c,0));
   ctx.fillStyle=g;ctx.fillRect(x-R,y-R,2*R,2*R);ctx.globalCompositeOperation='source-over';ctx.fillStyle=C(mix(c,WHITE,.45),a);ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();}
-// where things go: the text block sits left on wide screens and at the bottom on phones; Z is the free area for the animation
-function layout(canvas){const hr=canvas.getBoundingClientRect(),ir=document.getElementById('intro').getBoundingClientRect(),cb=document.getElementById('concepts').getBoundingClientRect().bottom-hr.top;
-  const w=hr.width,h=hr.height,narrow=w<700,wr=w-(w-Math.min(w,1100))/2-16,tr=ir.right-hr.left,it=ir.top-hr.top;
+// where things go: the text block sits left on wide screens and at the bottom on phones; Z is the free area for the animation. pr: the margin at the right, more
+// than 16 px beside an iPhone's notch
+function layout(canvas){const hr=canvas.getBoundingClientRect(),intro=document.getElementById('intro'),ir=intro.getBoundingClientRect(),cb=document.getElementById('concepts').getBoundingClientRect().bottom-hr.top;
+  const w=hr.width,h=hr.height,narrow=w<700,pr=parseFloat(getComputedStyle(intro.parentElement).paddingRight),wr=w-(w-Math.min(w,1100))/2-pr,tr=ir.right-hr.left,it=ir.top-hr.top;
   const Z=narrow?{x0:0,x1:w,y0:cb+10,y1:Math.max(cb+230,it-12)}:{x0:tr+24,x1:wr,y0:cb+14,y1:h-58};
-  return {w,h,narrow,tr,it,Z};}
+  return {w,h,narrow,tr,it,pr,Z};}
 // things behind the text are drawn dimmer
 function textDim(L,x,y){return L.narrow?(y>L.it-4?.3:1):.2+.8*sm((x-L.tr+30)/110);}
 
@@ -753,7 +754,7 @@ function helixSim(){
   function look(TG,yaw,pit,dd){cam.position.set(TG[0]+dd*Math.sin(yaw)*Math.cos(pit),TG[1]+dd*Math.sin(pit),TG[2]+dd*Math.cos(yaw)*Math.cos(pit));cam.lookAt(TG[0],TG[1],TG[2]);cam.updateMatrixWorld();}
   // on phones: the pixels between the rim of the first clock, in the usual view, and the round button (44 px wide, 16 px from the edge; see place())
   function gap(){let m=1e9;look(S.TG,S.yaw,.16,S.d);for(let j=0;j<32;j++){const p=pl([XV,LY[0],0],RS*Math.cos(j/32*TAU),RS*Math.sin(j/32*TAU));PV.set(p[0],p[1],p[2]).project(cam);
-      m=Math.min(m,Math.hypot((PV.x+1)/2*S.w-(S.w-38),(1-PV.y)/2*S.h-(S.L.Z.y0+24))-22);}return m;}
+      m=Math.min(m,Math.hypot((PV.x+1)/2*S.w-(S.w-S.L.pr-22),(1-PV.y)/2*S.h-(S.L.Z.y0+24))-22);}return m;}
   // the camera's distance for the arrival (the usual S.d once it is over)
   const ddOf=()=>{if(IB>=1)return S.d;const d1=S.d*Math.exp(Math.log(DA)+(Math.log(DBD)-Math.log(DA))*ez(IA)),e=ez(IB);return Math.exp(Math.log(d1)*(1-e)+Math.log(S.d)*e);};
   function pose(t){let TG=S.TG,yaw=S.yaw+.04*Math.sin(t*.1)+pxS*.22,pit=.16+.02*Math.sin(t*.13)-pyS*.1;const dd=ddOf();

@@ -12,14 +12,18 @@
 html[data-theme=light]{--bg:#f6f3ec;--fg:#12182f;--fg-rgb:18,24,47;--bg-rgb:246,243,236;--muted:rgba(18,24,47,.64);--line:rgba(18,24,47,.13);
   --acc-ink:#a3600c;--acc2-ink:#c2185b;--ice:#1f86c9;--glow:#fffaf0;color-scheme:light}
 *{box-sizing:border-box}
+/* without this, Safari on the iPhone enlarges some of the small text when the phone is held sideways */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;min-height:100vh;min-height:100svh;background:radial-gradient(70% 520px at 78% 0%,var(--glow) 0%,rgba(var(--bg-rgb),0) 100%),var(--bg);background-repeat:no-repeat;background-color:var(--bg);color:var(--fg);font-family:Manrope,system-ui,sans-serif;line-height:1.55}
 a{color:inherit}
 /* the same ring around everything the keyboard can reach */
 :focus-visible{outline:2px solid var(--acc-ink);outline-offset:3px}
-.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+/* pages reach to the edges of an iPhone's screen (viewport-fit=cover in the layout). What is read or touched keeps clear of the notch, the rounded corners and the
+   bar at the lower edge: of the safe-area insets, which are 0 everywhere else */
+.wrap{max-width:1100px;margin:0 auto;padding:0 calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left))}
 
 /* menu */
-nav.top{display:flex;align-items:center;padding:20px 0;gap:16px;flex-wrap:wrap}
+nav.top{display:flex;align-items:center;padding:calc(20px + env(safe-area-inset-top)) 0 20px;gap:16px;flex-wrap:wrap}
 nav .brand{font-weight:800;letter-spacing:-.02em;font-size:17px;text-decoration:none;margin-right:auto}
 nav .links{display:flex;gap:22px;flex-wrap:wrap}
 nav .links a{color:var(--muted);text-decoration:none;font-weight:500;font-size:14px}

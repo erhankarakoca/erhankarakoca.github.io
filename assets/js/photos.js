@@ -171,8 +171,8 @@
     cancelFull();
     if (opener) opener.focus();
   });
-  // a click on the dark area around the photo closes it
-  stage.addEventListener('click', function (e) { if (e.target === stage) dlg.close(); });
+  // a click on the dark area around the photo closes it, also beside an iPhone's notch, where the viewer is wider than its stage
+  dlg.addEventListener('click', function (e) { if (e.target === stage || e.target === dlg) dlg.close(); });
 
   // zoomed in with two fingers, one finger moves the picture about, in every direction; it no longer swipes to the next photo
   var vv = window.visualViewport;
