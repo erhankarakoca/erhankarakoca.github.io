@@ -301,8 +301,7 @@ G3.makeDay=function(){const T=THREE,r=this.renderer(),still=matchMedia('(prefers
   const put=(i,picture)=>{const t=u[i?'uData':'uGround'].value=new T.Texture(picture);
     t.minFilter=T.LinearMipmapLinearFilter;t.wrapS=T.RepeatWrapping;t.anisotropy=r.capabilities.getMaxAnisotropy();t.flipY=false;t.needsUpdate=true;r.initTexture(t);};
   return {
-    // E: the group that turns with the Earth (spin), the map of land as a texture or null (land), how much of the clouds shows (clouds), the globe's time (t),
-    // and whether a dive is on (dive)
+    // E: the group that turns with the Earth (spin), the map of land as a texture or null (land), how much of the clouds shows (clouds), and the globe's time (t)
     paint(cam,E){r.getDrawingBufferSize(sz);
       if(!sketch||sketch.image.width!==sz.x||sketch.image.height!==sz.y){if(sketch)sketch.dispose();sketch=u.tN.value=new T.FramebufferTexture(sz.x,sz.y);u.uRes.value.copy(sz);u.uPR.value=G3.pr;}
       G3.copy(sketch);
@@ -311,8 +310,10 @@ G3.makeDay=function(){const T=THREE,r=this.renderer(),still=matchMedia('(prefers
         u.uTr.value.fromArray(PAL.acc).divideScalar(255);u.uTr2.value.fromArray(PAL.acc2).divideScalar(255);}
       u.uE.value=E?1:0;
       if(E){const m=cam.matrixWorld,e=m.elements;u.uInv.value.multiplyMatrices(m,cam.projectionMatrixInverse);u.uEye.value.set(e[12],e[13],e[14]);u.uAhead.value.set(-e[8],-e[9],-e[10]);
-        u.uTurn.value.setFromMatrix4(E.spin.matrixWorld).transpose();u.uLand.value=E.land;u.uHas.value=E.land?1:0;u.uCl.value=E.clouds;u.uT.value=E.t;
-        if(!terrain)terrain=EARTH.arrival(G3.terrainW,still,put);u.uTer.value=terrain(E.t,E.dive);}
+        u.uTurn.value.setFromMatrix4(E.spin.matrixWorld).transpose();u.uLand.value=E.land;u.uHas.value=E.land?1:0;u.uCl.value=E.clouds;u.uT.value=E.t;}
+      // in the signal view too, where there is no Earth, so that it comes back with its terrain. The globe's clock runs on for longer than the terrain's fade
+      // before the Earth can be seen again, so there is no fade left then
+      if(!terrain)terrain=EARTH.arrival(G3.terrainW,still,put);u.uTer.value=terrain(u.uT.value,G3.busy);
       r.render(ps,pc);},
     shown:()=>u.uTer.value,
     drop(){for(const k of ['tN','uGround','uData'])if(u[k].value){u[k].value.dispose();u[k].value=null;}sketch=terrain=null;u.uTer.value=0;}};};
@@ -615,7 +616,7 @@ function globeSim(){
           for(let i=0;i<700;i++){const lam=Math.min(1,sg*z0/Math.max(1e-6,f*bp-sg*bF)),X=V.madd(Xg,b,lam),dep=z0+lam*bF,w=J.wave&&wz>.001?wz*J.wave(k,sg):0,v=V.madd(X,Nw,w*dep/f);
             if(pv){Rb.s(pv,v,c,a,2);Rb.s(pv,v,c,a*.1,8);}pv=v;if(lam>=1||dep<.02)break;sg+=sg<900?2.5:12;}});}
     }else if(hov.on&&!still){const h=pickW(hov.x,hov.y);if(h){const n=V.norm(h);reticle(V.mul(n,1.004),n,rr0*(1+.06*Math.sin(t*3)),mix(fg,acc,.25),.7);}}
-    D.commit();Rb.commit();G3.draw(scene,cam,{spin,land:earthM.uniforms.uLand.value,clouds:1-sm(zk*1.6),t,dive:!!J});}
+    D.commit();Rb.commit();G3.draw(scene,cam,{spin,land:earthM.uniforms.uLand.value,clouds:1-sm(zk*1.6),t});}
   // land data already here (the scene is being built again): build it now; otherwise when it arrives, and draw a still frame again
   if(G3.land)buildLand(G3.land);else G3.loadLand().then(L=>{if(L&&!disposed){buildLand(L);dispatchEvent(new Event('sim-redraw'));}});
   return {still:7.4,resize,step,render,
@@ -881,7 +882,9 @@ function journeySim(){
     helix:{label:'Back to the globe',key:' (Esc)',icon:icon('<circle cx="12" cy="12" r="8.6"/><ellipse cx="12" cy="12" rx="3.7" ry="8.6"/><path d="M3.9 9.2h16.2M3.9 14.8h16.2"/>')}};
   const btn=document.createElement('button');btn.type='button';btn.className='jback';document.getElementById('intro').append(btn);
   let kept=false;
-  const go=s=>{stage=s;const b=BTN[s];if(!b)kept=document.activeElement===btn;
+  // G3.busy: a bad moment to put the terrain on the graphics card, which takes a few frames' time. From the click until the signals are at rest, and on the way
+  // back from the first frame that shows the Earth (composite) until it is in its place again
+  const go=s=>{stage=s;G3.busy=s==='in';const b=BTN[s];if(!b)kept=document.activeElement===btn;
     btn.classList.toggle('on',!!b);btn.inert=!b;if(!b)return;
     btn.setAttribute('aria-label',b.label);btn.title=b.label+(b.key||'');btn.innerHTML=b.icon;
     if(kept&&(!document.activeElement||document.activeElement===document.body))btn.focus({preventScroll:true});kept=false;};
@@ -905,7 +908,7 @@ function journeySim(){
     [pA,pB]=[0,1].map(()=>{const t=new T.FramebufferTexture(v.x,v.y);t.minFilter=t.magFilter=T.LinearFilter;return t;});}
   function freePics(){if(!pA)return;pA.dispose();pB.dispose();pA=pB=qm.uniforms.tA.value=qm.uniforms.tB.value=null;}
   // k: 0 all globe … 1 all helices
-  function composite(k){ensurePics();g.render(gT);G3.copy(pA);hx.render(hT);G3.copy(pB);
+  function composite(k){G3.busy=true;ensurePics();g.render(gT);G3.copy(pA);hx.render(hT);G3.copy(pB);
     const c=g.target()||[W/2,H/2],u=qm.uniforms,cx=c[0]/W,cy=1-c[1]/H,as=W/H;let rm=0;for(const [x,y] of [[0,0],[1,0],[0,1],[1,1]])rm=Math.max(rm,Math.hypot((x-cx)*as,y-cy));
     u.tA.value=pA;u.tB.value=pB;u.uDay.value=DAY()?1:0;u.uC.value.set(cx,cy);u.uAs.value.set(as,1);u.uF.value=-.26+(rm+.52)*sm(k);u.uZ.value=zf-1;
     u.uG.value=sm(k/.12)*(1-sm((k-.86)/.14));u.uT.value=gT;const {acc,acc2}=PAL;u.uE1.value.set(acc[0]/255,acc[1]/255,acc[2]/255);u.uE2.value.set(acc2[0]/255,acc2[1]/255,acc2[2]/255);
@@ -969,7 +972,7 @@ function journeySim(){
   const giveUp=()=>{if(window.THREE||flat)return;flat=true;build();};
   addEventListener('three-failed',giveUp);setTimeout(giveUp,8000);
   build();new ResizeObserver(resize).observe(canvas);document.fonts&&document.fonts.ready.then(resize);resize();
-  // the light theme's terrain can load along with Three.js; after a switch of the theme, the first day frame asks for it (G3.makeDay)
+  // the light theme's terrain can load along with Three.js; after a switch of the theme, the first day frame asks for it, in the signal view too (G3.makeDay)
   if(DAY()&&!flat)EARTH.terrain(G3.terrainW);
   const hero=canvas.parentElement;
   hero.addEventListener('pointerdown',e=>{if(e.target.closest('button,a'))return;

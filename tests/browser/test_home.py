@@ -74,6 +74,16 @@ def advance(page, seconds):
     page.evaluate("() => new Promise((r) => { let n = 3; (function f() { n-- ? requestAnimationFrame(f) : r(1); })(); })")
 
 
+def stop(page):
+    """Stop the page's own loop, after the frame that it has asked for already: from then on the scene stays where a test leaves it."""
+    page.evaluate("() => new Promise((done) => { const real = window.requestAnimationFrame; window.requestAnimationFrame = () => 0; real(() => real(done)); })")
+
+
+def run(page, seconds, frames=1):
+    """With the page's loop stopped: run the scene on, then draw that moment."""
+    page.evaluate("([s, n]) => { for (let i = 0; i < Math.round(s * 60); i++) window.__sim.step(1 / 60); while (n--) window.__sim.render(0); }", [seconds, frames])
+
+
 def test_no_errors_and_no_concept_buttons(base_url_empty, open_page):
     page = open_home(open_page, base_url_empty)
     page.wait_for_timeout(3000)
@@ -244,6 +254,50 @@ def test_terrain_loads_only_by_day(base_url_empty, open_page, width, widest, siz
     assert page.errors == []
 
 
+@pytest.mark.parametrize("case", ["opened at night", "switched twice", "files in the signal view", "files in the dive"])
+def test_the_earth_comes_back_with_its_terrain(base_url_empty, open_page, case):
+    """The signal view shows no Earth, but by day the terrain is asked for and put on the graphics card there: on the way back the Earth has it from its first frame.
+    That takes several frames' time, so it never happens in the dissolve."""
+    page = open_page(base_url_empty + "/404.html", width=402, height=730, color_scheme="dark" if case == "opened at night" else "light", init_script=GPU_MEMORY)
+    held = []
+    if case.startswith("files"):
+        page.route("**/img/earth/*", held.append)
+    page.goto(base_url_empty + "/", wait_until="commit")
+    page.wait_for_function(READY, timeout=60000)
+    if case == "switched twice":
+        wait_terrain(page)
+    stop(page)
+    memory = lambda: page.evaluate("[window.__mb(), document.getElementById('gl').width * document.getElementById('gl').height * 4 / 2 ** 20]")
+
+    def arrive():
+        page.wait_for_function("!!EARTH.picsP", polling=50, timeout=5000)   # asked for
+        while held:
+            held.pop().continue_()
+        page.wait_for_function("!!EARTH.pics", polling=50, timeout=WAIT)   # not in step with frames: there are none
+
+    before, canvas = memory()
+    assert page.evaluate("(at) => window.__sim.click(...at)", centre(page))
+    run(page, 1)
+    if case == "files in the dive":
+        arrive()
+    run(page, 2.1, frames=3)   # in the middle of the dissolve: its two pictures, nothing else
+    assert stage(page) == "in" and memory()[0] == pytest.approx(before + 2 * canvas)
+    run(page, 2.1)
+    assert stage(page) == "helix"
+    for _ in range({"opened at night": 1, "switched twice": 2}.get(case, 0)):
+        page.click("#themeBtn")
+        run(page, .1)
+    arrive()
+    run(page, .1, frames=3)
+    before = memory()[0]
+    assert before > 20   # both files, 2048 x 1024 with their smaller copies
+    assert page.evaluate("window.__sim.back()")
+    run(page, 1.02)   # the first moment that shows the Earth
+    assert stage(page) == "out" and page.evaluate("window.__sim.dbg().g.terrain") == 1
+    assert memory()[0] == pytest.approx(before + 2 * canvas)
+    assert page.errors == []
+
+
 @pytest.mark.parametrize("answer", ["right", "none", "broken"])
 def test_the_earth_with_and_without_its_terrain(base_url_empty, open_page, answer):
     page = open_page(base_url_empty + "/404.html", color_scheme="light", reduced_motion=True)
@@ -286,8 +340,7 @@ def test_the_menu_reads_well_while_the_earth_is_behind_it(base_url_empty, open_p
     page = open_home(open_page, base_url_empty, width=width, height=height, color_scheme="light")
     wait_terrain(page)
     page.evaluate("document.fonts.ready.then(() => 1)")
-    page.evaluate("window.requestAnimationFrame = () => 0")   # the page's own loop stops; the scene stays where the next line leaves it
-    page.wait_for_timeout(200)
+    stop(page)
     page.evaluate("() => { const z = layout(document.getElementById('hero')).Z; __dive(4, z.x0 + (z.x1 - z.x0) * .62, z.y0 + (z.y1 - z.y0) * .55, 6.8); }")
     words = page.evaluate("""() => [...document.querySelectorAll('.brand,nav .links a')].filter((e) => e.offsetParent).map((e) => { const g = document.createRange(); g.selectNodeContents(e); const r = g.getBoundingClientRect();
       return [e.textContent, getComputedStyle(e).color.match(/[\\d.]+/g).map(Number), [r.left, r.top, r.right, r.bottom]]; })""")
