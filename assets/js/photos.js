@@ -106,6 +106,16 @@
   var pending = 0; // timer that starts it after paging
   var PAGING_DELAY = 150;
 
+  // Where the script puts the focus, the ring shows only if a key was used last. Most browsers see to that themselves. In Safari showModal() and close() move the
+  // focus with the ring on, after a touch too, and what has the focus already keeps it as it is: so it is taken away first
+  var keys = false;
+  addEventListener('keydown', function () { keys = true; }, true);
+  addEventListener('pointerdown', function () { keys = false; }, true);
+  function focusOn(el) {
+    if (document.activeElement === el) el.blur();
+    el.focus({ focusVisible: keys });
+  }
+
   /* The counter and caption change at once. The picture area shows this photo's thumbnail, scaled to the
      full size, until the full version has loaded; a late answer for an earlier photo is ignored, and if
      the full version fails the thumbnail stays. */
@@ -151,7 +161,7 @@
     opener = tile;
     show(tiles.indexOf(tile), true);
     dlg.showModal();
-    document.getElementById('vclose').focus();
+    focusOn(document.getElementById('vclose'));
   });
   document.getElementById('vprev').addEventListener('click', function () { show(idx - 1); });
   document.getElementById('vnext').addEventListener('click', function () { show(idx + 1); });
@@ -169,7 +179,7 @@
   dlg.addEventListener('close', function () {
     token++;
     cancelFull();
-    if (opener) opener.focus();
+    if (opener) focusOn(opener);
   });
   // a click on the dark area around the photo closes it, also beside an iPhone's notch, where the viewer is wider than its stage
   dlg.addEventListener('click', function (e) { if (e.target === stage || e.target === dlg) dlg.close(); });

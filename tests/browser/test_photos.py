@@ -120,6 +120,31 @@ def test_viewer_focus_stays_inside_and_close_button(base_url_full, open_page):
     assert page.evaluate("document.activeElement === document.querySelectorAll('button.tile')[2]")
 
 
+@pytest.mark.parametrize("by", ["mouse", "touch", "keyboard"])
+def test_the_viewers_focus_ring_is_for_the_keyboard(base_url_full, open_page, by):
+    """The script puts the focus on the close button, and back on the photo. Chromium draws the ring only after a key by itself. Safari goes by what the script asks for,
+    and only if the element does not have the focus already: showModal() and close() may have put it there, ring and all."""
+    page = open_page(base_url_full + "/photos/", touch=by == "touch", init_script="""(() => { const f = HTMLElement.prototype.focus; window.__asked = [];
+      HTMLElement.prototype.focus = function (o) { __asked.push([o && o.focusVisible, document.activeElement === this]); f.call(this, o); }; })();""")
+
+    def press(selector):
+        if by == "keyboard":
+            page.keyboard.press("Enter")
+        else:
+            (page.tap if by == "touch" else page.click)(selector)
+
+    if by == "keyboard":
+        while not page.evaluate("document.activeElement.matches('button.tile')"):
+            page.keyboard.press("Tab")
+    for n, control in enumerate(("button.tile", "#vclose"), 1):
+        press(control)
+        page.wait_for_function("(n) => window.__asked.length === n", arg=n, timeout=5000)
+        focused = "#vclose" if control == "button.tile" else "button.tile"
+        assert page.evaluate("(s) => document.activeElement.matches(s)", focused)
+        assert page.evaluate("document.activeElement.matches(':focus-visible')") == (by == "keyboard")
+    assert page.evaluate("window.__asked") == [[by == "keyboard", False]] * 2
+
+
 def test_viewer_only_cycles_the_filtered_album(base_url_full, open_page):
     page = open_page(base_url_full + "/photos/")
     page.click("#albums button:has-text('Album B')")
