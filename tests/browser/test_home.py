@@ -9,7 +9,7 @@ import re
 import pytest
 from PIL import Image
 
-from tests.conftest import contrast, soup
+from tests.conftest import GPU_MEMORY, contrast, soup
 
 READY = "() => window.__sim && window.__sim.gl && G3.land"
 # frames are slow when the whole suite runs at once, so waits for something that should come soon are long
@@ -32,14 +32,6 @@ GROUND = """() => { const g = document.getElementById('gl'), c = document.create
   for (let i = 0; i < d.length; i += 4) { const [r, g, b] = [d[i], d[i + 1], d[i + 2]]; if (.2126 * r + .7152 * g + .0722 * b > 200) continue; all++;
     if (b > r + 30 && b > g + 15) n.sea++; else if (r > 225 && g > 100 && g < 190 && b < 110) n.amber++; else if (r > 190 && r > g + 20 && g > b + 20) n.sand++; else if (g > b + 25 && r < 190) n.green++; }
   for (const k in n) n[k] = +(n[k] / all).toFixed(3); return n; }"""
-# the pictures and drawing buffers that the page holds on the graphics card, in megabytes: __mb()
-MEMORY = """(() => { const P = WebGL2RenderingContext.prototype, held = new Map(), at = {}; let unit = 33984, rb = null;
-  const on = (k, f) => { const g = P[k]; P[k] = function (...a) { const r = g.apply(this, a); f(...a); return r; }; };
-  const size = (w, h, levels = 1) => { let s = 0; for (let i = 0; i < levels; i++) s += Math.max(1, w >> i) * Math.max(1, h >> i) * 4; return s; };
-  on('activeTexture', (u) => { unit = u; }); on('bindTexture', (t, x) => { if (t === 3553) at[unit] = x; }); on('bindRenderbuffer', (t, x) => { rb = x; });
-  on('texStorage2D', (t, levels, f, w, h) => { if (t === 3553) held.set(at[unit], size(w, h, levels)); }); on('deleteTexture', (x) => held.delete(x));
-  on('renderbufferStorage', (t, f, w, h) => held.set(rb, size(w, h))); on('renderbufferStorageMultisample', (t, n, f, w, h) => held.set(rb, n * size(w, h)));
-  on('deleteRenderbuffer', (x) => held.delete(x)); window.__mb = () => [...held.values()].reduce((a, b) => a + b, 0) / 2 ** 20; })();"""
 # run 4 s, click right of the text, run to the first time given; with a second time, go back up then and run to that one
 DIVE = """(times) => { const r = document.getElementById('hero').getBoundingClientRect();
   const o = window.__dive(4, r.width * .75, r.height * .5, ...times); return { ok: o.ok, ok2: o.ok2, stage: o.dbg.stage }; }"""
@@ -196,7 +188,7 @@ def test_the_button_leaves_the_focus_where_the_visitor_took_it(base_url_empty, o
 
 @pytest.mark.parametrize("scheme", ["dark", "light"])
 def test_the_pictures_of_the_dissolve_are_let_go(base_url_empty, open_page, scheme):
-    page = open_home(open_page, base_url_empty, width=760, height=640, color_scheme=scheme, init_script=MEMORY)
+    page = open_home(open_page, base_url_empty, width=760, height=640, color_scheme=scheme, init_script=GPU_MEMORY)
     if scheme == "light":
         wait_terrain(page)
     advance(page, .1)
@@ -228,7 +220,7 @@ def test_the_first_click_prepares_the_dissolve_unseen(base_url_empty, open_page,
 
 @pytest.mark.parametrize("width,widest,size", [(1280, None, 4096), (402, None, 2048), (1280, 2048, 2048)])
 def test_terrain_loads_only_by_day(base_url_empty, open_page, width, widest, size):
-    page = open_page(base_url_empty + "/404.html", width=width, height=730, init_script=MEMORY + (f"""(() => {{ const P = WebGL2RenderingContext.prototype, f = P.getParameter;
+    page = open_page(base_url_empty + "/404.html", width=width, height=730, init_script=GPU_MEMORY + (f"""(() => {{ const P = WebGL2RenderingContext.prototype, f = P.getParameter;
       P.getParameter = function (k) {{ return k === 3379 ? {widest} : f.call(this, k); }}; }})();""" if widest else ""))   # MAX_TEXTURE_SIZE: what the graphics card takes
     asked = []
     page.on("request", lambda r: asked.append(r.url.rsplit("/", 1)[1]) if "/img/earth/" in r.url else None)

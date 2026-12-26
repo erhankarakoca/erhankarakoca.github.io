@@ -1,6 +1,6 @@
 /* Research: five scenes on canvas, each a function that returns a sim (resize, step, draw; some also drag, turned, hover).
    mount() runs a sim in its canvas. The PHY panel has four scenes, picked by the tabs. The start-up code is at the end.
-   The theme switch comes from theme.js; d3 and topojson-client are used for the coastlines only. */
+   The theme switch comes from theme.js, the globe's Earth by day from earth.js; d3 and topojson-client are used for the coastlines only. */
 /* ---------- theme: night (dark) and day (light) palettes for the scenes ----------
    fg: lines and text; acc/acc2: amber and rose; accInk/acc2Ink: amber and rose for text, darker by day so that small text stays
    readable (--acc-ink and --acc2-ink in site.css); bg: the scene panel (text outlines, fills that hide what is behind);
@@ -10,8 +10,11 @@ const THEMES={
   dark:{day:false,fg:[236,232,222],acc:[255,181,71],acc2:[255,96,146],accInk:[255,181,71],acc2Ink:[255,96,146],bg:[7,11,26],wh:[255,255,255]},
   light:{day:true,fg:[28,36,66],acc:[224,138,0],acc2:[216,27,96],accInk:[163,96,12],acc2Ink:[194,24,91],bg:[234,240,247],wh:[18,24,47]}
 };
+// on the light theme's Earth, which is dark, the globe scene uses the night's light colours, over a faint shadow of themselves
+const ON_EARTH={...THEMES.dark,day:true},SHADOW=Object.fromEntries(Object.entries(ON_EARTH).map(([k,v])=>[k,k==='day'?v:[8,18,40]]));
 let PAL,BG,WH;
-function applyTheme(){PAL=THEMES[document.documentElement.dataset.theme==='light'?'light':'dark'];BG=PAL.bg;WH=PAL.wh;}
+const usePalette=p=>{PAL=p;BG=p.bg;WH=p.wh;};
+const applyTheme=()=>usePalette(THEMES[document.documentElement.dataset.theme==='light'?'light':'dark']);
 applyTheme();addEventListener('themechange',()=>{applyTheme();redraw();});
 /* With reduced motion there is no animation loop: each scene runs unseen to one moment (STILL_T seconds in) and shows that as a
    still picture. It is drawn again only when something it shows changes: its size, its PHY tab, a drag, or whatever sends
@@ -82,6 +85,52 @@ function steps(ctx,labels,active,extra,w){
   return y+2;
 }
 
+/* ---------- the globe's Earth by day ----------
+   The same Earth as on Home (earth.js). WebGL 2 draws it on a small canvas of its own, just large enough for the Earth and its halo, and that goes into the
+   scene's picture before everything else; so it is in still pictures and on paper too. It starts when the globe is on the screen for the first time by day,
+   and gives its pictures back when the theme turns dark. draw() tells whether it has drawn: not at night, not without WebGL 2, and not while the
+   graphics card is taken away; the scene then draws a flat globe itself. */
+const dayEarth=(()=>{
+  const cv=document.createElement('canvas'),BLANK=new ImageData(1,1),u={};
+  let gl=null,off=false,seen=false,map=null,mapped=false,terrain=null,shown=0,tex=[];
+  // uAt: where the Earth's centre is on this canvas, and its radius, in pixels; uF: how many radii away the eye is (the scene's camera, see P)
+  const VS=`#version 300 es
+    void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.);}`;
+  const FS=`#version 300 es
+    precision highp float;precision highp sampler2D;uniform vec3 uAt;uniform float uF;uniform mat3 uTurn;out vec4 o;${EARTH.glsl}
+    void main(){o=earthAlong(vec3(0.,0.,uF),normalize(vec3((gl_FragCoord.xy-uAt.xy)/uAt.z,-uF)),uTurn,vec3(0.,0.,-1.));}`;
+  const put=(k,picture,flip=false)=>{gl.deleteTexture(tex[k]);tex[k]=gl.createTexture();gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_2D,tex[k]);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,flip);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,picture);gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    const x=gl.getExtension('EXT_texture_filter_anisotropic');if(x)gl.texParameterf(gl.TEXTURE_2D,x.TEXTURE_MAX_ANISOTROPY_EXT,gl.getParameter(x.MAX_TEXTURE_MAX_ANISOTROPY_EXT));};
+  const clear=()=>{for(const k of [0,1,2])put(k,BLANK);mapped=false;terrain=null;shown=0;};
+  // at the start, and again when a lost graphics card comes back
+  function begin(){const p=gl.createProgram();
+    for(const [type,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);gl.attachShader(p,s);}
+    gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))return false;gl.useProgram(p);
+    for(const n of ['uAt','uF','uTurn','uLand','uGround','uData','uHas','uTer','uCl','uT','uTr','uTr2'])u[n]=gl.getUniformLocation(p,n);
+    gl.uniform1i(u.uLand,0);gl.uniform1i(u.uGround,1);gl.uniform1i(u.uData,2);gl.uniform1f(u.uCl,1);
+    gl.uniform3fv(u.uTr,ON_EARTH.acc.map(v=>v/255));gl.uniform3fv(u.uTr2,ON_EARTH.acc2.map(v=>v/255));tex=[];clear();return true;}
+  function start(){gl=cv.getContext('webgl2',{antialias:false,depth:false});if(!gl||!begin()){off=true;return false;}
+    cv.addEventListener('webglcontextlost',e=>{e.preventDefault();redraw();});cv.addEventListener('webglcontextrestored',()=>{off=!begin();redraw();});
+    EARTH.map().then(m=>{map=m;redraw();});return true;}
+  new IntersectionObserver((es,o)=>{if(!es.some(e=>e.isIntersecting))return;o.disconnect();seen=true;redraw();}).observe(document.getElementById('sN'));
+  addEventListener('themechange',()=>{if(gl&&!PAL.day&&!gl.isContextLost()){clear();cv.width=cv.height=1;}});
+  return {draw(ctx,cam,t){
+    if(!PAL.day||!seen||off||!gl&&!start()||gl.isContextLost())return false;
+    if(map&&!mapped){put(0,map,true);mapped=true;}
+    if(!terrain)terrain=EARTH.arrival(2048,STILL,(i,picture)=>put(1+i,picture));
+    // D: the scene's pixels per CSS pixel. The canvas lies on whole pixels of the scene's, so that nothing is blurred
+    const D=ctx.getTransform().a,R=cam.s*D,half=Math.ceil(R*1.17)+1,x=Math.round(cam.cx*D)-half,y=Math.round(cam.cy*D)-half,n=2*half;
+    if(cv.width!==n){cv.width=cv.height=n;gl.viewport(0,0,n,n);}
+    const cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
+    gl.uniform3f(u.uAt,cam.cx*D-x,n-(cam.cy*D-y),R);gl.uniform1f(u.uF,cam.f);gl.uniformMatrix3fv(u.uTurn,false,[cy,0,-sy,-sp*sy,cp,-sp*cy,cp*sy,sp,cp*cy]);
+    gl.uniform1f(u.uHas,mapped?1:0);gl.uniform1f(u.uTer,shown=terrain(t));gl.uniform1f(u.uT,t);
+    gl.drawArrays(gl.TRIANGLES,0,3);ctx.drawImage(cv,x/D,y/D,n/D,n/D);return true;},
+    // for checking: whether it has started, whether the land is there, and how much of the terrain
+    dbg:()=>({started:!!gl,land:mapped,terrain:shown})};
+})();
+
 /* ===================== 02 NTN: globe with real land + routed data ===================== */
 function globeSim(){
   const cam={yaw:-.35,pitch:.42,f:7,cx:0,cy:0,s:1};let extraYaw=0,pitchT=.42,hx=0,hy=0,hxT=0,hyT=0,stars=[];
@@ -138,6 +187,7 @@ function globeSim(){
     for(let tr=0;tr<80;tr++){const v=pool[(Math.random()*pool.length)|0];if(P(cam,...v).z>-.62||Math.abs(v[1])>.85)continue;if(visSats(v,.25).length<4)continue;
       const e1=nrm(cross(v,[0,1,0])),e2=cross(v,e1),an=Math.random()*TAU;loc={v,t0:t,e1,e2,off:[Math.cos(an),Math.sin(an)]};rNoise.clear();return true;}
     return false;}
+  const placeName=(ctx,s,x,y,a)=>{ctx.font='700 12px Manrope, sans-serif';ctx.fillStyle=C(PAL.fg,a);htext(ctx,s,x,y);};
   // small circle on the globe: centre c (unit vector), angular radius rho; only the front-facing part is drawn
   function sCirc(ctx,c,rho,n){const ax=Math.abs(c[1])<.9?[0,1,0]:[1,0,0],e1=nrm(cross(c,ax)),e2=cross(c,e1);let pen=false;ctx.beginPath();
     for(let k=0;k<=n;k++){const th=k/n*TAU,cr=Math.cos(rho),sr=Math.sin(rho),ct=Math.cos(th),st=Math.sin(th),p=[0,1,2].map(d=>cr*c[d]+sr*(ct*e1[d]+st*e2[d])),q=P(cam,...p);if(q.z<0){pen?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y);pen=true;}else pen=false;}}
@@ -177,8 +227,25 @@ function globeSim(){
       if(!seen)cut=true;
       if(!seen||over)next(t);},
     draw(ctx,w,h,t){
-      const fg=PAL.fg,acc=PAL.acc,acc2=PAL.acc2,R=cam.s;
       if(cut){STEPS.delete(ctx.canvas);cut=false;}   // the caption must not go on telling about what was cut off
+      if(dayEarth.draw(ctx,cam,t)){
+        // what lies over the Earth is drawn beside it in the day's ink, and on it in light colours; there its shadow, to the lower right as the coasts' own, keeps it
+        // easy to see on sand and snow. The Earth's edge is a little outside R, as seen from f radii away. Names belong to places on the Earth: whole, in its colours
+        const ink=PAL,r=cam.s*cam.f/Math.sqrt(cam.f*cam.f-1),on=new Path2D(),beside=new Path2D();let caption,names;on.arc(cam.cx,cam.cy,r,0,TAU);beside.rect(0,0,w,h);beside.arc(cam.cx,cam.cy,r,0,TAU);
+        for(const [pal,where] of [[ink,beside],[SHADOW,on],[ON_EARTH,on]]){ctx.save();ctx.clip(where,'evenodd');if(pal===SHADOW){ctx.translate(.8,.9);ctx.globalAlpha=.5;}
+          usePalette(pal);caption=this.over(ctx,w,t,names=[]);ctx.restore();}
+        for(const n of names)placeName(ctx,...n);
+        usePalette(ink);caption();
+      }else{this.flat(ctx,t);this.over(ctx,w,t)();}
+      // which of the two jobs is running
+      const fg=PAL.fg;ctx.font='700 11px Manrope, sans-serif';ctx.textAlign='right';
+      if(w<500){ctx.fillStyle=C(PAL.accInk,1);htext(ctx,loc?'localize':'communicate',w-20,28);}
+      else{ctx.fillStyle=loc?C(PAL.accInk,1):C(fg,.3);htext(ctx,'localize',w-20,28);const wl=ctx.measureText('localize').width;ctx.fillStyle=loc?C(fg,.3):C(PAL.accInk,1);htext(ctx,'communicate',w-20-wl-16,28);}
+      ctx.textAlign='left';
+    },
+    // the globe itself, flat: at night, and by day where dayEarth does not draw
+    flat(ctx,t){
+      const fg=PAL.fg,acc=PAL.acc,acc2=PAL.acc2,R=cam.s;
       if(!PAL.day)for(const [sx,sy,sa,sp2] of stars){ctx.fillStyle=C(fg,sa*(.6+.4*Math.sin(t*.8+sp2)));ctx.fillRect(sx,sy,1.1,1.1);}
       let g=ctx.createRadialGradient(cam.cx,cam.cy,R*.9,cam.cx,cam.cy,R*1.45);g.addColorStop(0,C(acc2,PAL.day?.11:.22));g.addColorStop(1,C(acc2,0));ctx.fillStyle=g;ctx.beginPath();ctx.arc(cam.cx,cam.cy,R*1.45,0,Math.PI*2);ctx.fill();
       g=ctx.createRadialGradient(cam.cx-R*.35,cam.cy-R*.4,R*.1,cam.cx,cam.cy,R);g.addColorStop(0,PAL.day?'#f1f7fc':'#16224a');g.addColorStop(1,PAL.day?'#b7cfe5':'#080d20');ctx.fillStyle=g;ctx.beginPath();ctx.arc(cam.cx,cam.cy,R,0,Math.PI*2);ctx.fill();
@@ -195,6 +262,10 @@ function globeSim(){
         if(sh<.14&&i%11===0){ctx.fillStyle=C(acc,.9-sh*3);ctx.fillRect(q.x-r/2,q.y-r/2,r,r);return;}
         ctx.fillStyle=C(fg,.1+.85*sh);ctx.fillRect(q.x-r/2,q.y-r/2,r,r);});
       ctx.strokeStyle=C(acc2,.35);ctx.lineWidth=1;ctx.beginPath();ctx.arc(cam.cx,cam.cy,R,0,Math.PI*2);ctx.stroke();
+    },
+    // what lies over the globe, in the colours of the moment. The names of places go into the list, if there is one. Gives back the caption, to be drawn after it
+    over(ctx,w,t,names){
+      const fg=PAL.fg,acc=PAL.acc,acc2=PAL.acc2,name=(...n)=>names?names.push(n):placeName(ctx,...n);let caption=()=>{};
       // orbits
       for(let p=0;p<NP;p++){let pv=null;for(let i=0;i<=120;i++){const q=P(cam,...orbit(i/120*2*Math.PI,p*2*Math.PI/NP));if(pv&&!occl(q)&&!occl(pv)){ctx.strokeStyle=C(fg,q.z>0?.04:.08);ctx.beginPath();ctx.moveTo(pv.x,pv.y);ctx.lineTo(q.x,q.y);ctx.stroke();}pv=q;}}
       const sq=sp.map(o=>P(cam,...o));
@@ -221,10 +292,9 @@ function globeSim(){
           for(let k=7;k>=1;k--){const pk=at(d-k*5);ctx.fillStyle=C(acc,fade*(1-k/8)*.6);ctx.beginPath();ctx.arc(pk.x,pk.y,2.4*(1-k/10),0,Math.PI*2);ctx.fill();}
           ctx.fillStyle=C(WH,fade);ctx.beginPath();ctx.arc(p.x,p.y,2.4,0,Math.PI*2);ctx.fill();
           const near=p.f>.5?pts[p.i+1]:pts[p.i],fl=Math.pow(Math.abs(p.f-.5)*2,6);if(fl>.05){ctx.strokeStyle=C(acc,fl*fade);ctx.beginPath();ctx.arc(near.x,near.y,6,0,Math.PI*2);ctx.stroke();}}
-        ctx.font='700 12px Manrope, sans-serif';
         for(const [c,q] of [[route.a,pts[0]],[route.b,pts[pts.length-1]]]){const pr=(t*.9)%1;ctx.strokeStyle=C(acc2,(1-pr)*fade);ctx.beginPath();ctx.arc(q.x,q.y,3+pr*12,0,Math.PI*2);ctx.stroke();
-          ctx.fillStyle=C(acc2,fade);ctx.beginPath();ctx.arc(q.x,q.y,3,0,Math.PI*2);ctx.fill();ctx.fillStyle=C(fg,.95*fade);htext(ctx,c.n,q.x+8,q.y-8);}
-        steps(ctx,['uplink','inter-satellite hops','downlink'],lead===0?0:lead>=seg.length-1?2:1,`${route.a.n} → ${route.b.n}   ·   ${count(route.path.length-1,'hop')} through the constellation`,w);
+          ctx.fillStyle=C(acc2,fade);ctx.beginPath();ctx.arc(q.x,q.y,3,0,Math.PI*2);ctx.fill();name(c.n,q.x+8,q.y-8,.95*fade);}
+        caption=()=>steps(ctx,['uplink','inter-satellite hops','downlink'],lead===0?0:lead>=seg.length-1?2:1,`${route.a.n} → ${route.b.n}   ·   ${count(route.path.length-1,'hop')} through the constellation`,w);
       }
       // localization: the user terminal cooperates, so each satellite measures its range to it (round-trip time); each range is a circle on the ground
       if(loc){const age=t-loc.t0,fade=Math.max(0,Math.min(1,age*2,(LOCD-age)*2,sight(loc.v))),v=loc.v,tq=P(cam,...v),st=age<1.4?0:age<4.4?1:2;
@@ -245,14 +315,10 @@ function globeSim(){
           sCirc(ctx,e,Math.max(.015,2.2*err),48);ctx.fillStyle=C(acc,.12*fa);ctx.fill();ctx.strokeStyle=C(acc,.85*fa);ctx.stroke();
           ctx.strokeStyle=C(WH,fa);ctx.beginPath();ctx.moveTo(eq.x-5,eq.y);ctx.lineTo(eq.x+5,eq.y);ctx.moveTo(eq.x,eq.y-5);ctx.lineTo(eq.x,eq.y+5);ctx.stroke();}
         ctx.fillStyle=C(acc2,fade);ctx.beginPath();ctx.arc(tq.x,tq.y,3,0,TAU);ctx.fill();
-        ctx.font='700 12px Manrope, sans-serif';ctx.fillStyle=C(fg,.95*fade);htext(ctx,st<2?'user terminal':'terminal located',tq.x+10,tq.y-10);
-        steps(ctx,['terminal transmits','ranging from satellites','position fix'],st,km===null?'a user terminal on the ground sends a ranging signal   ·   the satellites overhead reply':`${count(n,'satellite')} ranging   ·   each range is a circle on the ground   ·   position error ${km<10?km.toFixed(1):Math.round(km)} km`,w);
+        name(st<2?'user terminal':'terminal located',tq.x+10,tq.y-10,.95*fade);
+        caption=()=>steps(ctx,['terminal transmits','ranging from satellites','position fix'],st,km===null?'a user terminal on the ground sends a ranging signal   ·   the satellites overhead reply':`${count(n,'satellite')} ranging   ·   each range is a circle on the ground   ·   position error ${km<10?km.toFixed(1):Math.round(km)} km`,w);
       }
-      // which of the two jobs is running
-      ctx.font='700 11px Manrope, sans-serif';ctx.textAlign='right';
-      if(w<500){ctx.fillStyle=C(PAL.accInk,1);htext(ctx,loc?'localize':'communicate',w-20,28);}
-      else{ctx.fillStyle=loc?C(PAL.accInk,1):C(fg,.3);htext(ctx,'localize',w-20,28);const wl=ctx.measureText('localize').width;ctx.fillStyle=loc?C(fg,.3):C(PAL.accInk,1);htext(ctx,'communicate',w-20-wl-16,28);}
-      ctx.textAlign='left';
+      return caption;
     }
   };
 }

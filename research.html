@@ -8,6 +8,7 @@ css: [research.css]
 js:
   - src: /assets/vendor/d3-7.9.0/d3.min.js
   - src: /assets/vendor/topojson-client-3.1.0/topojson-client.min.js
+  - src: earth.js
   - src: research.js
 ---
 <header class="page">
@@ -22,7 +23,7 @@ js:
 </section>
 
 <section class="area">
-  <div class="scene" data-drag><canvas id="sN" role="img" aria-labelledby="hN" aria-describedby="dN"></canvas>
+  <div class="scene globe" data-drag><canvas id="sN" role="img" aria-labelledby="hN" aria-describedby="dN"></canvas>
     <div class="label"><div class="n">02 · NTN</div><h2 id="hN">Non-terrestrial networks</h2></div></div>
   <div class="desc"><p id="dN">Satellites that carry data and locate users on the ground.</p></div>
 </section>

@@ -12,6 +12,11 @@ html[data-theme=light] .scene{--scene-rgb:228,235,244;background:radial-gradient
 .scene canvas{position:absolute;inset:0;width:100%;height:100%}
 .scene::before{content:"";position:absolute;left:0;right:0;top:0;height:30%;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(var(--scene-rgb),.6),rgba(var(--scene-rgb),0))}
 .scene::after{content:"";position:absolute;left:0;right:0;bottom:0;height:38%;z-index:1;pointer-events:none;background:linear-gradient(0deg,rgba(var(--scene-rgb),.92),rgba(var(--scene-rgb),0))}
+/* by day the Earth is dark and rich, and this fading would dull it: a round hole in both parts, where the globe is (see resize() of globeSim in research.js); the
+   upper one is smaller, clear of the caption */
+html[data-theme=light] .scene.globe::before{--hole:circle at 60% 202px,transparent 160px,#000 200px}
+html[data-theme=light] .scene.globe::after{--hole:circle at 60% -65px,transparent 190px,#000 245px}
+html[data-theme=light] .scene.globe::before,html[data-theme=light] .scene.globe::after{-webkit-mask-image:radial-gradient(var(--hole));mask-image:radial-gradient(var(--hole))}
 .scene .label{position:absolute;left:26px;bottom:22px;z-index:2;pointer-events:none}
 .scene .label .n{font-size:12px;font-weight:700;letter-spacing:.18em;color:var(--acc-ink)}
 .scene .label h2{margin:4px 0 0;font-size:clamp(22px,3.1vw,32px);font-weight:800;letter-spacing:-.025em;line-height:1.1}
@@ -27,6 +32,8 @@ html[data-theme=light] .tabs button.on{color:var(--on-acc)}
 
 @media (max-width:560px){
   .scene{height:460px;border-radius:14px}
+  html[data-theme=light] .scene.globe::before{--hole:circle at 50% 229px,transparent 34vw,#000 39vw}
+  html[data-theme=light] .scene.globe::after{--hole:circle at 50% -92px,transparent 40vw,#000 50vw}
   .scene .label{left:16px;bottom:14px}
   .scene .label h2{font-size:21px}
   .scene::after{height:30%}

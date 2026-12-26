@@ -150,6 +150,17 @@ def soup(site: Path, url_path: str) -> BeautifulSoup:
     return BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
 
 
+# an init script for a page: __mb() tells how many megabytes of pictures and drawing buffers it holds on the graphics card
+GPU_MEMORY = """(() => { const P = WebGL2RenderingContext.prototype, held = new Map(), at = {}; let unit = 33984, rb = null;
+  const on = (k, f) => { const g = P[k]; P[k] = function (...a) { const r = g.apply(this, a); f(...a); return r; }; };
+  const size = (w, h, levels = 1) => { let s = 0; for (let i = 0; i < levels; i++) s += Math.max(1, w >> i) * Math.max(1, h >> i) * 4; return s; };
+  on('activeTexture', (u) => { unit = u; }); on('bindTexture', (t, x) => { if (t === 3553) at[unit] = x; }); on('bindRenderbuffer', (t, x) => { rb = x; });
+  on('texStorage2D', (t, levels, f, w, h) => { if (t === 3553) held.set(at[unit], size(w, h, levels)); }); on('deleteTexture', (x) => held.delete(x));
+  on('texImage2D', (t, l, f, a, b, c) => { if (t === 3553 && typeof c === 'object' && c) held.set(at[unit], size(c.naturalWidth || c.width, c.naturalHeight || c.height, 14)); });   // with its smaller copies
+  on('renderbufferStorage', (t, f, w, h) => held.set(rb, size(w, h))); on('renderbufferStorageMultisample', (t, n, f, w, h) => held.set(rb, n * size(w, h)));
+  on('deleteRenderbuffer', (x) => held.delete(x)); window.__mb = () => [...held.values()].reduce((a, b) => a + b, 0) / 2 ** 20; })();"""
+
+
 def contrast(ink, ground) -> float:
     """The WCAG contrast of a text colour (r, g, b, and opacity if it has one) on a ground colour (r, g, b), 1 to 21."""
     opacity = ink[3] if len(ink) > 3 else 1
