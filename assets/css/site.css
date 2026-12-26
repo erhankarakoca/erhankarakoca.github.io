@@ -15,6 +15,11 @@ html[data-theme=light]{--bg:#f6f3ec;--fg:#12182f;--fg-rgb:18,24,47;--bg-rgb:246,
 /* without this, Safari on the iPhone enlarges some of the small text when the phone is held sideways */
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;min-height:100vh;min-height:100svh;background:radial-gradient(70% 520px at 78% 0%,var(--glow) 0%,rgba(var(--bg-rgb),0) 100%),var(--bg);background-repeat:no-repeat;background-color:var(--bg);color:var(--fg);font-family:Manrope,system-ui,sans-serif;line-height:1.55}
+/* Safari on phones and tablets shows the plain background colour above the page, behind the clock: there the glow rises from that colour, or it would start with a
+   hard edge */
+@supports (-webkit-touch-callout:none){
+  body{background-image:linear-gradient(var(--bg),rgba(var(--bg-rgb),0) 140px),radial-gradient(70% 520px at 78% 0%,var(--glow) 0%,rgba(var(--bg-rgb),0) 100%)}
+}
 a{color:inherit}
 /* the same ring around everything the keyboard can reach */
 :focus-visible{outline:2px solid var(--acc-ink);outline-offset:3px}

@@ -1,7 +1,13 @@
 """An iPhone's edges: what is read or touched stays clear of the notch, the rounded corners and the bar at the lower edge, while backgrounds and Home's scene go
 all the way. Safari tells a page how far these reach in from each edge (safe-area insets); Chromium can be told to say the same.
+
+Upright, Safari shows the page's background colour behind the clock, above the page. What the pages do about that is in rules that only Safari on phones and
+tablets follows: the tests let these through.
 """
+import io
+
 import pytest
+from PIL import Image
 
 PAGES = ["/", "/research/", "/blog/", "/blog/2026/long/", "/photos/", "/reading/", "/about/", "/404.html"]
 # an iPhone 18 Pro in Safari, held sideways, and upright as a web app from the home screen, where the page reaches under the clock. Upright in Safari all are 0
@@ -61,3 +67,48 @@ def test_the_open_photo_stays_clear_of_the_edges(base_url_full, open_page, phone
         assert box["y"] >= inset["top"] and box["y"] + box["height"] <= h - inset["bottom"], (part, box)
     # the dark behind it goes all the way
     assert page.locator("#viewer").bounding_box() == {"x": 0, "y": 0, "width": w, "height": h}
+
+
+def open_as_iphone(open_page, base, path, width=402, height=714, **kw):
+    """The page with the rules for Safari on phones and tablets, which alone knows -webkit-touch-callout."""
+    page = open_page(base + "/404.html", width=width, height=height, **kw)
+
+    def let_through(route):
+        answer = route.fetch()
+        route.fulfill(response=answer, body=answer.text().replace("(-webkit-touch-callout:none)", "(color:red)"))
+    page.route("**/assets/css/*.css", let_through)
+    page.goto(base + path)
+    return page
+
+
+BEHIND_THE_CLOCK = "getComputedStyle(document.body).backgroundColor.match(/\\d+/g).slice(0, 3).map(Number)"
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_the_glow_rises_from_the_colour_behind_the_clock(base_url_empty, open_page, scheme):
+    page = open_as_iphone(open_page, base_url_empty, "/about/", color_scheme=scheme)
+    page.add_style_tag(content=".wrap{visibility:hidden}")
+    seen, x = Image.open(io.BytesIO(page.screenshot())).convert("RGB"), 314   # where the glow is strongest
+    apart = lambda a, b: max(abs(p - q) for p, q in zip(a, b))
+    column = [tuple(page.evaluate(BEHIND_THE_CLOCK))] + [seen.getpixel((x, y)) for y in range(300)]
+    assert max(apart(a, b) for a, b in zip(column, column[1:])) <= 2   # no edge anywhere, least of all at the top of the page
+    assert max(apart(c, column[0]) for c in column) >= (12 if scheme == "dark" else 6)   # and there is a glow
+
+
+def test_the_sky_goes_on_behind_the_clock(base_url_empty, open_page):
+    # on Home by day: the top of the sky at first; paper once the page has moved up behind the clock, because Safari shows the same colour below the page's end
+    page = open_as_iphone(open_page, base_url_empty, "/", color_scheme="light", reduced_motion=True)
+    assert page.evaluate(BEHIND_THE_CLOCK) == [220, 231, 241]
+    page.evaluate("scrollTo(0, 9999)")
+    page.wait_for_function(BEHIND_THE_CLOCK + ".join() === '246,243,236'", timeout=5000)
+
+
+@pytest.mark.parametrize("width,height", [(402, 714), (874, 292), (820, 1106), (1180, 746)])   # an iPhone upright and sideways, an iPad upright and sideways
+def test_home_is_longer_only_where_the_colour_needs_it(base_url_empty, open_page, width, height):
+    scroll = "document.documentElement.scrollHeight - innerHeight"
+    plain = open_page(base_url_empty + "/", width=width, height=height, color_scheme="light").evaluate(scroll)
+    page = open_as_iphone(open_page, base_url_empty, "/", width=width, height=height, color_scheme="light")
+    if width == 402:
+        assert page.evaluate(scroll) == 110 > plain   # Safari's lower bar shrinks on the way, by 40 px: the colour has still changed (at 64) before the page's end is there
+    else:
+        assert page.evaluate(scroll) == plain
