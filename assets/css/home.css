@@ -43,12 +43,13 @@ body{background:var(--bg)}
 /* light theme: the day sky behind the scene. The scene paints the same sky and reads its colours from here (makeDay in home.js) */
 html[data-theme=light]{--sky-top:#dce7f1;--sky-mid:#ecf1f5}
 /* Safari on the iPhone fills the strip behind the clock with the page's background colour: that is the top of the sky, and the paper lies over it as a picture.
-   The same colour shows below the end of the page, where it should be paper. So on iPhones the page is a little longer than the screen, and the colour changes
-   once the page has been scrolled up behind the clock */
+   Safari shows the same colour below the end of the page, where it should be paper: so it changes once the page has been scrolled up behind the clock. On
+   iPhones the end would be in view before that, so there the page is a little longer than the screen */
 @media screen{
   html[data-theme=light] body{background:linear-gradient(var(--bg),var(--bg)) var(--sky-top)}
-  @supports (-webkit-touch-callout:none) and (animation-timeline:scroll()){
-    html[data-theme=light] body{min-height:calc(100lvh + 110px);animation:paper linear both;animation-timeline:scroll(root);animation-range:56px 64px}
+  @supports (animation-timeline:scroll()){
+    html[data-theme=light] body{animation:paper linear both;animation-timeline:scroll(root);animation-range:56px 64px}
+    @supports (-webkit-touch-callout:none){html[data-theme=light] body{min-height:calc(100lvh + 110px)}}
   }
 }
 @keyframes paper{to{background-color:var(--bg)}}

@@ -312,9 +312,14 @@ def test_one_sky_for_the_page_and_the_scene(base_url_empty, open_page):
     # where the scene is fully there and shows only sky. The top is the lighter blue, the bottom the page's own colour
     for at in ((1270, 4), (1270, 300), (1270, 600), (900, 20), (1270, 890)):
         assert max(abs(a - b) for a, b in zip(with_scene.getpixel(at), without.getpixel(at))) <= 2, at
-    # iPhones fill the strip behind the clock with the page's background colour: the top of the sky. The page itself stays paper
-    assert page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(220, 231, 241)"
+    # Safari shows the page's background colour behind an iPhone's clock and below the end of the page. It is the top of the sky, and paper once the page
+    # has been scrolled down. The page itself is always paper
+    colour = "getComputedStyle(document.body).backgroundColor"
+    assert page.evaluate(colour) == "rgb(220, 231, 241)"
     assert without.getpixel((4, without.height - 4)) == (246, 243, 236)
+    page.evaluate("scrollTo(0, 9999)")
+    page.wait_for_function(colour + " === 'rgb(246, 243, 236)'", timeout=5000)
+    page.evaluate("scrollTo(0, 0)")
     page.evaluate("document.getElementById('themeBtn').click()")
     assert page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(7, 11, 26)"
 
@@ -376,6 +381,8 @@ def test_reduced_motion(base_url_empty, open_page):
 @pytest.mark.parametrize("scheme", ["dark", "light"])
 def test_reduced_motion_click_and_way_back(base_url_empty, open_page, scheme):
     page = open_home(open_page, base_url_empty, reduced_motion=True, color_scheme=scheme)
+    if scheme == "light":
+        wait_terrain(page)   # it changes the still picture when it arrives
     frame = "document.getElementById('gl').toDataURL()"
     globe = page.evaluate(frame)
     for go, leave in ((lambda: page.mouse.click(1280 * .75, 900 * .5), lambda: page.keyboard.press("Escape")),
