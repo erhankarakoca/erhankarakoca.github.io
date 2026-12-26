@@ -2,7 +2,7 @@
 
 /* hero */
 header.about{display:grid;grid-template-columns:minmax(0,1fr);gap:26px 52px;padding:34px 0 10px;align-items:start}
-header.about h1{font-size:clamp(40px,5.6vw,64px);font-weight:800;letter-spacing:-.035em;margin:6px 0 0;line-height:1.02}
+header.about h1{font-size:clamp(40px,5.6vw,60px);font-weight:800;letter-spacing:-.035em;margin:6px 0 0;line-height:1.02}
 header.about p{color:var(--muted);max-width:640px;font-size:17px;margin:14px 0 0}
 header.about p.lead{color:var(--fg);font-size:19px;margin-top:18px}
 /* the whole picture, uncropped: beside the text where there is room, above it where there is not */
