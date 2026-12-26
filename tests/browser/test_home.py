@@ -597,10 +597,11 @@ def test_phone(base_url_empty, open_page, width, height):
     for label, there in ((DOWN, "globe"), (UP, "helix")):
         wait_button(page, label)
         assert stage(page) == there
-        # the sentence and both buttons are on the first screen, below the scene
+        # the sentence and the buttons, in one row, are on the first screen, below the scene
         kicker, line, links, button = (page.evaluate(box, s) for s in (".kicker", ".intro p", ".cta", ".jback"))
         assert scene["y1"] < kicker["top"] and line["bottom"] < links["top"] and links["bottom"] <= height
         assert scene["y1"] - scene["y0"] > 200
+        assert len(page.evaluate("[...new Set([...document.querySelectorAll('.cta a')].map((a) => a.getBoundingClientRect().top))]")) == 1
         # the round button sits in the scene's top right corner, and the first clock of the signal view keeps clear of it
         assert scene["y0"] <= button["top"] and button["bottom"] < scene["y1"] and button["right"] == width - 16
         assert page.evaluate("window.__sim.dbg().gap") >= 6
@@ -632,10 +633,10 @@ def test_page_address_is_left_alone(site_empty, base_url_empty, open_page):
 def test_page_text_and_licences(site_empty):
     s = soup(site_empty, "/")
     assert s.select_one("h1").get_text() == "Machine learning for wireless"
-    assert [(a.get_text(), a["href"]) for a in s.select(".cta a")] == [("Research interests →", "/research/"), ("Blog", "/blog/")]
+    assert [(a.get_text(), a["href"]) for a in s.select(".cta a")] == [("Research →", "/research/"), ("About me", "/about/"), ("Blog", "/blog/")]
     assert len(s.select("nav.top")) == 1 and s.select_one(".hero nav.top") is not None
     assert "Mockup" not in s.get_text()
-    # the scene speaks for itself: no text besides the menu, the title, the sentence and the two buttons
+    # the scene speaks for itself: no text besides the menu, the title, the sentence and the three buttons
     s.select_one(".hero nav.top").decompose()
     intro = s.select_one("#intro")
     assert [(e.name, e.get("class")) for e in intro.find_all(recursive=False)] == [("div", ["kicker"]), ("h1", None), ("p", None), ("div", ["cta"])]
