@@ -138,7 +138,7 @@ Use JPEG, PNG, WebP or SVG. A photo from a phone or camera must first go through
 
 ## Add one picture
 
-For a photo in a post, or your portrait on About. A phone JPEG can be refused even after you remove its location
+For a photo in a post, or the one on About. A phone JPEG can be refused even after you remove its location
 yourself, so let the photo tool make a clean, web-sized copy. Replace `~/Pictures/IMG_1234.jpg` with your photo
 (JPEG, PNG or WebP) and `me` with the name you want:
 
@@ -249,12 +249,9 @@ git config core.hooksPath
 2. Fill in `about.html`. Every line that waits for your words is a whole element, so you can fill it in or delete the
    line. Write your text in place of `<span class="ph">…</span>`, and give each contact link its real address in place of
    `href="#"`; an email address is written `href="mailto:…"`. To add or remove a degree, copy or delete everything from
-   `<div class="row">` to the `</div>` exactly below it. For the "EK" circle, either delete its line, the one that starts
-   with `<div class="photo"`, or make `assets/img/me.jpg` with [Add one picture](#add-one-picture) and replace the line with:
-
-```html
-<div class="photo"><img src="/assets/img/me.jpg" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover"></div>
-```
+   `<div class="row">` to the `</div>` exactly below it. The photo beside your text is
+   `assets/img/me.jpg`, shown whole. For another one, make a new `me.jpg` with [Add one picture](#add-one-picture); to
+   have none, delete the line that starts with `<div class="photo"`.
 
 3. Check. The last three commands print nothing when all is well. `check_publish.py` names every page that still has a
    placeholder, and files and folders next to the site's own that would become public with it, such as notes: at the top,

@@ -120,3 +120,21 @@ def test_a_degree_without_its_years_keeps_its_column(base_url_empty, open_page):
     if left is None:
         pytest.skip("About has no education section")
     assert left[0] == left[1] > 150
+
+
+@pytest.mark.parametrize("width", [1280, 1024, 901, 900, 640, 375])
+def test_the_photo_is_shown_whole_beside_the_text_or_above_it(base_url_empty, open_page, width):
+    page = open_page(base_url_empty + "/about/", width=width)
+    if not page.query_selector(".photo img"):
+        pytest.skip("About has no photo")
+    page.wait_for_function("document.querySelector('.photo img').complete")
+    img, box, text = page.evaluate("""(() => { const i = document.querySelector('.photo img'), at = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+      return [[i.naturalWidth / i.naturalHeight, i.clientWidth / i.clientHeight], at(i), at(document.querySelector('.about .intro'))]; })()""")
+    assert abs(img[0] - img[1]) < 0.02, "the photo is cropped or stretched"
+    if width > 900:
+        assert box[0] > text[2]
+    else:
+        assert box[3] < text[1]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    # without the photo the text has the whole width
+    assert page.evaluate("(() => { document.querySelector('.photo').remove(); return getComputedStyle(document.querySelector('header.about')).gridTemplateColumns.split(' ').length; })()") == 1
