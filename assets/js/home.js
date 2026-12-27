@@ -948,11 +948,11 @@ function journeySim(){
     glc.style.cursor=cur('idle');glc.style.touchAction=sim.drag?'pan-y pinch-zoom':'';};
   const frame=()=>{if(sim.gl)sim.render(t);else{ctx.clearRect(0,0,w,h);sim.draw(ctx,w,h,t);}};
   const warm=()=>{const T=sim.still||4;while(t<T){t+=.05;sim.step(.05,t);}frame();};
-  // things behind the text are dimmer: the 3D canvas gets the same treatment through a mask. By day behind the menu too: in a dive the Earth comes up there,
-  // and it is as dark as the menu's words
+  // things behind the text are dimmer: the 3D canvas gets the same treatment through a mask. Behind the menu too: in a dive the Earth comes up there, by day as dark as
+  // the menu's words, at night with city lights and ice as light as they are
   function mask(){if(!lay)return;const m=lay.narrow?`linear-gradient(180deg,#000 ${lay.it-44}px,rgba(0,0,0,.1) ${lay.it-2}px)`:`linear-gradient(90deg,rgba(0,0,0,.24) ${lay.tr-110}px,#000 ${lay.tr+40}px)`;
-    const y=lay.Z.y0,menu=DAY()?`,linear-gradient(180deg,rgba(0,0,0,.1) ${y-20}px,#000 ${y+24}px)`:'';
-    glc.style.webkitMaskImage=glc.style.maskImage=m+menu;glc.style.webkitMaskComposite=menu?'source-in':'';glc.style.maskComposite=menu?'intersect':'';}
+    const y=lay.Z.y0;
+    glc.style.webkitMaskImage=glc.style.maskImage=m+`,linear-gradient(180deg,rgba(0,0,0,.1) ${y-20}px,#000 ${y+24}px)`;glc.style.webkitMaskComposite='source-in';glc.style.maskComposite='intersect';}
   function build(){if(sim.dispose)sim.dispose();t=0;drag=null;clk=null;
     if(!flat&&window.THREE)try{G3.renderer();}catch(e){flat=true;}   // the browser has WebGL 2 but will not give it to this canvas
     if(!flat&&!window.THREE){sim=NONE;show();return;}
@@ -960,8 +960,8 @@ function journeySim(){
   function resize(){const r=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);w=r.width;h=r.height;
     canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);lay=layout(canvas);G3.pictureW=lay.narrow||widest<4096?2048:4096;mask();sim.resize(w,h,lay);
     if(still)warm();else if(sim.gl&&visible)frame();}   // at once: a new size empties the canvas, and the loop has drawn already in this frame
-  addEventListener('three-ready',()=>{if(!flat)build();});addEventListener('themechange',mask);
-  // data that arrives later (the globe's coastlines): a still frame is drawn again
+  addEventListener('three-ready',()=>{if(!flat)build();});
+  // data that arrives later (the globe's coastlines and pictures): a still frame is drawn again
   addEventListener('sim-redraw',()=>{if(still&&w)frame();});
   // so is one that was lost with the graphics context, when that comes back (after Three.js has seen to it)
   glc.addEventListener('webglcontextrestored',()=>setTimeout(()=>dispatchEvent(new Event('sim-redraw'))));

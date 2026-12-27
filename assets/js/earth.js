@@ -22,11 +22,11 @@ float lights(vec2 ua,vec2 dx,vec2 dy,float blur){return pow(seen(uLights,ua,dx,d
 // the colour of the ground, and how much of it is water (a)
 vec4 ground(vec2 ua,vec2 dx,vec2 dy,float land){vec4 g=vec4(mix(PLAINSEA,PLAINLAND,land),1.-land);
   if(uTer>0.){vec3 r=seen(uGround,ua,dx,dy,1.);g=mix(g,vec4(r,smoothstep(1.12,1.5,(r.b+.02)/(r.r+.03))),uTer);}return g;}
-// Türkiye. x: inside; y: its border, one or two pixels wide at any size; z: a glow around it; w: a soft light that drifts across it from west to east.
+// Türkiye. x: inside; y: its border, one or two pixels wide (px: a pixel in degrees; towards the edge of the globe it covers more than uBorder has distances for); z: a glow around it; w: a soft light that drifts across it from west to east.
 // uBorder covers longitudes 23.5 to 47.5 and latitudes 34 to 44: .5 on the border, one step of 1/255 is .0059 degrees, brighter inside
 vec4 turkiye(vec2 ua,vec2 dx,vec2 dy,float plain){float band=(ua.x*360.-180.-mod(uT*2.6,46.)-12.)/3.2,drift=exp(-band*band);vec4 t=vec4(plain,0.,0.,drift*plain);
   vec2 at=vec2((ua.x*360.-203.5)/24.,(134.-ua.y*180.)/10.);if(uTer==0.||any(lessThan(at,vec2(0.)))||any(greaterThan(at,vec2(1.))))return t;
-  float px=180.*max(length(vec2(dx.x*1.55,dx.y)),length(vec2(dy.x*1.55,dy.y))),d=(textureGrad(uBorder,at,vec2(dx.x*15.,-dx.y*18.),vec2(dy.x*15.,-dy.y*18.)).r-.5)*1.5,in1=smoothstep(-px*.7,px*.7,d);
+  float px=min(.45,180.*max(length(vec2(dx.x*1.55,dx.y)),length(vec2(dy.x*1.55,dy.y)))),d=(textureGrad(uBorder,at,vec2(dx.x*15.,-dx.y*18.),vec2(dy.x*15.,-dy.y*18.)).r-.5)*1.5,in1=smoothstep(-px*.7,px*.7,d);
   return mix(t,vec4(in1,1.-smoothstep(px*.35,px*1.5,abs(d)),(1.-in1)*smoothstep(-.7,0.,d),drift*in1),uTer);}
 vec3 amber(vec2 ua){return mix(uTr,uTr2,.55*clamp((ua.x*360.-206.)/19.,0.,1.));}   // to rose in the east
 // the Earth at one place. ua, dx, dy: see onMaps; n, v: the ground's normal and the way to the eye, in the viewer's axes
@@ -35,10 +35,10 @@ vec3 dayEarth(vec2 ua,vec2 dx,vec2 dy,vec3 n,vec3 v){
   float lit=smoothstep(-.45,.95,dot(n,SUN)),glint=max(dot(reflect(-SUN,n),v),0.);
   vec3 c=g.rgb*mix(vec3(.50,.56,.72),vec3(1.18,1.15,1.10),lit)+g.a*vec3(1.,.97,.9)*(pow(glint,26.)*.20+pow(glint,5.)*.07);
   c=mix(c,a*(.42+dot(c,LUMA)),t.x*.54)+a*t.w*.14;c=mix(c,vec3(1.,.97,.90),t.y*.92);
-  return mix(c,mix(vec3(.50,.72,.95),vec3(.74,.87,.98),lit),.80*pow(1.-max(dot(n,v),0.),2.6));}   // haze towards the edge
+  return mix(c,mix(vec3(.50,.72,.95),vec3(.74,.87,.98),lit),.80*pow(1.-clamp(dot(n,v),0.,1.),2.6));}   // haze towards the edge
 vec3 nightEarth(vec2 ua,vec2 dx,vec2 dy,vec3 n,vec3 v){
   vec2 here=uHas*textureGrad(uLand,ua,dx,dy).rg;vec4 g=ground(ua,dx,dy,smoothstep(.3,.7,here.r)),t=turkiye(ua,dx,dy,here.g);vec3 a=amber(ua);
-  float nv=max(dot(n,v),0.),back=dot(n,BEHIND),l=dot(g.rgb,LUMA);
+  float nv=clamp(dot(n,v),0.,1.),back=dot(n,BEHIND),l=dot(g.rgb,LUMA);
   // the ground in moonlight, nearly without colour, and the sea, darker
   vec3 land=mix(vec3(l),g.rgb,.30)*vec3(.383,.476,.719)*(.42+.85*l)+vec3(.028,.043,.084),sea=vec3(.022,.054,.124)+vec3(.026,.072,.136)*smoothstep(.18,.55,l);
   vec3 c=mix(land,sea,g.a)*(.72+.45*smoothstep(-.4,.8,back));c=mix(c,c*.7+a*.115,t.x*.9)+a*(t.w*.07+t.z*.07);
@@ -89,7 +89,8 @@ vec4 earthAlong(vec3 o,vec3 d,mat3 turn,bool night){
     S.p=S.p||Promise.all(Object.values(S.names).map(n=>this.file(n))).then(p=>{S.pics=p;},()=>{S.p=null;});return S;},
   // How a theme's pictures get on the graphics card and into view: gives a function to call before every frame, with the scene's time in seconds and whether this is a bad
   // moment (a dive). It returns how much of them shows, 0 to 1. The first call asks for the files. If they are here already (often before Three.js is, and
-  // when the theme comes back), or in a still picture (still), they show at once. Otherwise the Earth is plain at first; the files are handed to put(sampler,picture)
+  // when the theme comes back), or in a still picture (still), they show at once, even in a dive: better one slow frame than a plain Earth.
+  // Otherwise the Earth is plain at first; the files are handed to put(sampler,picture)
   // one per frame, as each takes up to 45 ms, and then they fade in.
   arrival(day,w,still,put){let n=0,k=0,tl=0,S=null;
     return (t,busy)=>{const now=still||!S;

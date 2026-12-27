@@ -660,6 +660,18 @@ def test_satellites_keep_their_colours_by_day(base_url_empty, open_page):
     assert seen["wings"] > 60 and seen["wingsBeside"] > 60, seen
 
 
+@pytest.mark.parametrize("scheme,body", [("dark", "208, 204, 195"), ("light", "244, 247, 251")])
+def test_satellites_behind_the_globe_are_hidden(base_url_empty, open_page, scheme, body):
+    # every satellite's body as it is drawn; those farther away than the globe's middle are drawn fainter. Inside the globe's disc, as the camera sees it, there are none of these
+    page = open_page(base_url_empty + "/research/", height=1400, color_scheme=scheme, reduced_motion=True, init_script=SEEDED + """window.__sats = [];
+      (() => { const P = CanvasRenderingContext2D.prototype, f = P.fillRect; P.fillRect = function (x, y, w, h) { const m = /^rgba?\\((\\d+, \\d+, \\d+)(?:, ([\\d.]+))?\\)$/.exec(this.fillStyle);
+        if (m && m[1] === '%s' || /^#(d0ccc3|f4f7fb)$/.test(this.fillStyle)) __sats.push([x + w / 2, y + h / 2, m && m[2] ? +m[2] : 1]); return f.call(this, x, y, w, h); }; })();""" % body)
+    page.wait_for_function(SHOWN, timeout=10000)
+    front, inside, beside = page.evaluate("""() => { __sats = []; dispatchEvent(new Event('sim-redraw')); const c = document.getElementById('sN'), w = c.clientWidth, h = c.clientHeight, R = Math.min(h * .36, w * .25) * 7 / Math.sqrt(48), n = [0, 0, 0];
+      for (const [x, y, a] of __sats) { const at = Math.hypot(x - w * .6, y - h * .47); if (at < R - .5) n[a === 1 ? 0 : 1]++; else if (a < 1) n[2]++; } return n; }""")
+    assert front >= 8 and beside >= 5 and inside == 0, (front, inside, beside)
+
+
 def test_the_flat_day_globe_without_webgl(base_url_empty, open_page):
     page = open_page(base_url_empty + "/research/", height=1400, color_scheme="light", init_script="""(() => { const H = HTMLCanvasElement.prototype, get = H.getContext;
       H.getContext = function (type, ...a) { return /webgl/.test(type) ? null : get.call(this, type, ...a); }; })();""")
@@ -684,16 +696,17 @@ def test_the_flat_day_globe_while_the_graphics_card_is_away(base_url_empty, open
     assert page.errors == []
 
 
+@pytest.mark.parametrize("scheme", ["dark", "light"])
 @pytest.mark.parametrize("width", [1280, 736, 402])
-def test_the_panels_fading_keeps_off_the_day_earth(base_url_empty, open_page, width):
-    page = open_page(base_url_empty + "/research/", width=width, height=1400, color_scheme="light", reduced_motion=True)
+def test_the_panels_fading_keeps_off_the_earth(base_url_empty, open_page, width, scheme):
+    page = open_page(base_url_empty + "/research/", width=width, height=1400, color_scheme=scheme, reduced_motion=True)
     page.locator("#sN").scroll_into_view_if_needed()
     page.wait_for_function(SHOWN, timeout=10000)
-    # the Earth's middle, top and bottom, close to its edge: on the page they look as they are drawn
+    # the Earth's middle, bottom and top, close to its edge: on the page they look as they are drawn. (At night the top may be faint, behind the caption)
     at = page.evaluate("""() => { const c = document.getElementById('sN'), w = c.width, h = c.height, n = w < 500, R = Math.min(h * .36, w * (n ? .34 : .25)), b = c.getBoundingClientRect(), x = c.getContext('2d');
-      return [0, -.93, .93].map((k) => { const X = Math.round(w * (n ? .5 : .6)), Y = Math.round(h * (n ? .5 : .47) + k * R); return [Math.round(b.left) + X, Math.round(b.top) + Y, [...x.getImageData(X, Y, 1, 1).data].slice(0, 3)]; }); }""")
+      return [0, .93, -.93].map((k) => { const X = Math.round(w * (n ? .5 : .6)), Y = Math.round(h * (n ? .5 : .47) + k * R); return [Math.round(b.left) + X, Math.round(b.top) + Y, [...x.getImageData(X, Y, 1, 1).data].slice(0, 3)]; }); }""")
     seen = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
-    for x, y, drawn in at:
+    for x, y, drawn in at[:3 if scheme == "light" else 2]:
         assert max(abs(a - b) for a, b in zip(seen.getpixel((x, y)), drawn)) <= 12, (x, y, seen.getpixel((x, y)), drawn)
 
 

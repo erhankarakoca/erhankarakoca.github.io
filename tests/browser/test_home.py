@@ -27,24 +27,25 @@ COLOURS = """(id) => { const c = document.createElement('canvas'); c.width = c.h
   for (let i = 0; i < d.length; i += 4) s.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return s.size; }"""
 SHOWN = "(id) => getComputedStyle(document.getElementById(id)).visibility === 'visible'"
 # the Earth alone: a still picture without satellites, links and signals. Gives the average colour (r, g, b) of the 5 x 5 pixels at every place [latitude, longitude], or
-# null if it is behind the globe
+# null if it is behind the globe or close to its edge (__edge: how close, 1 in the middle, 0 at the edge)
 EARTH_AT = """(places) => { const gl = document.getElementById('gl'), W = gl.width, draw = G3.draw; let ats;
   G3.draw = function (scene, cam, E) { const off = []; scene.traverse((o) => { if (o.visible && (o.isPoints || o.isMesh) && o.parent !== E.spin) off.push(o); });
     for (const o of off) o.visible = false; draw.call(this, scene, cam, E); for (const o of off) o.visible = true;
     const eye = cam.getWorldPosition(new THREE.Vector3()).normalize();
-    ats = places.map(([la, lo]) => { const p = new THREE.Vector3(...G3.ll(la, lo)).applyMatrix4(E.spin.matrixWorld); if (p.dot(eye) < .35) return null;
+    ats = places.map(([la, lo]) => { const p = new THREE.Vector3(...G3.ll(la, lo)).applyMatrix4(E.spin.matrixWorld); if (p.dot(eye) < (window.__edge || .35)) return null;
       p.project(cam); return [Math.round((p.x + 1) / 2 * W), Math.round((1 - p.y) / 2 * gl.height)]; }); };
   window.__sim.render(0); const c = document.createElement('canvas'); c.width = W; c.height = gl.height; const x = c.getContext('2d'); x.drawImage(gl, 0, 0); G3.draw = draw; window.__sim.render(0);
   return ats.map((a) => { if (!a) return null; const d = x.getImageData(a[0] - 2, a[1] - 2, 5, 5).data, s = [0, 0, 0]; for (let i = 0; i < d.length; i++) if (i % 4 < 3) s[i % 4] += d[i] / 25; return s.map(Math.round); }); }"""
-# the satellites in view by day, over the sky and over the Earth: how many there are, and at how many the picture shows both the blue of the wings and the silver of the body
+# the satellites by day, over the sky, over the Earth and behind it (away from those in front): how many there are, and at how many the picture shows both the blue of the wings
+# and the silver of the body
 SATELLITES = """() => { const gl = document.getElementById('gl'), W = gl.width, H = gl.height, draw = G3.draw, at = [];
   G3.draw = function (scene, cam, E) { draw.call(this, scene, cam, E); const eye = cam.getWorldPosition(new THREE.Vector3()), c = new THREE.Vector3().project(cam);
     const edge = Math.hypot(...eye.toArray()), R = 1 / Math.sqrt(edge * edge - 1) / Math.tan(cam.fov * Math.PI / 360) * H / 2;
     for (const o of scene.children) if (o.name === 'satellite') { const p = o.position.clone(), front = p.dot(eye) > 0, q = p.project(cam), x = (q.x + 1) / 2 * W, y = (1 - q.y) / 2 * H, d = Math.hypot(x - (c.x + 1) / 2 * W, y - (1 - c.y) / 2 * H);
-      if (d < R - 16 && front) at.push(['earth', x, y]); else if (d > R + 16) at.push(['sky', x, y]); } };
+      if (d < R - 16) at.push([front ? 'earth' : 'behind', x, y]); else if (d > R + 16) at.push(['sky', x, y]); } };
   window.__sim.render(0); G3.draw = draw; const k = document.createElement('canvas'); k.width = W; k.height = H; const g = k.getContext('2d'); g.drawImage(gl, 0, 0);
-  const n = { earth: [0, 0], sky: [0, 0] };
-  for (const [where, x, y] of at) { if (x < 15 || y < 8 || x > W - 15 || y > H - 8) continue; const d = g.getImageData(Math.round(x) - 14, Math.round(y) - 7, 28, 14).data; let wing = 0, body = 0;
+  const n = { earth: [0, 0], sky: [0, 0], behind: [0, 0] }, clear = (x, y) => !at.some(([w, a, b]) => w === 'earth' && Math.hypot(a - x, b - y) < 32);
+  for (const [where, x, y] of at) { if (x < 15 || y < 8 || x > W - 15 || y > H - 8 || where === 'behind' && !clear(x, y)) continue; const d = g.getImageData(Math.round(x) - 14, Math.round(y) - 7, 28, 14).data; let wing = 0, body = 0;
     for (let i = 0; i < d.length; i += 4) { if (Math.hypot(d[i] - 55, d[i + 1] - 75, d[i + 2] - 128) < 26) wing++; if (d[i] > 205 && d[i + 1] > 210 && d[i + 2] > 212) body++; }
     n[where][0]++; if (wing >= 6 && body >= 2) n[where][1]++; }
   return n; }"""
@@ -65,8 +66,10 @@ DIVE = """(times) => { const r = document.getElementById('hero').getBoundingClie
 
 
 def open_home(open_page, base, **kw):
+    """Home with its globe, and with the theme's pictures of the Earth: what a test compares must not change because they arrive."""
     page = open_page(base + "/", **kw)
     page.wait_for_function(READY, timeout=60000)
+    wait_pictures(page)
     return page
 
 
@@ -226,8 +229,6 @@ def test_the_button_leaves_the_focus_where_the_visitor_took_it(base_url_empty, o
 @pytest.mark.parametrize("scheme", ["dark", "light"])
 def test_the_pictures_of_the_dissolve_are_let_go(base_url_empty, open_page, scheme):
     page = open_home(open_page, base_url_empty, width=760, height=640, color_scheme=scheme, init_script=GPU_MEMORY)
-    if scheme == "light":
-        wait_pictures(page)
     advance(page, .1)
     before, canvas = page.evaluate("[window.__mb(), document.getElementById('gl').width * document.getElementById('gl').height * 4 / 2 ** 20]")
     for start, end in (("window.__sim.click(...[%f, %f])" % tuple(centre(page)), "helix"), ("window.__sim.back()", "globe")):
@@ -246,8 +247,6 @@ def test_the_first_click_prepares_the_dissolve_unseen(base_url_empty, open_page,
     # a frame of the dissolve is drawn at the click, so that its shaders are ready in time; it shows the globe alone, as the next frame does
     page = open_home(open_page, base_url_empty, width=760, height=640, color_scheme=scheme, init_script="""(() => { const P = WebGL2RenderingContext.prototype, f = P.linkProgram;
       window.__programs = 0; P.linkProgram = function (...a) { __programs++; return f.apply(this, a); }; })();""")
-    if scheme == "light":
-        wait_pictures(page)
     assert page.evaluate("""([x, y]) => { const shot = () => document.getElementById('gl').toDataURL(), had = __programs; __sim.click(x, y); const at = shot(); __sim.render(0); return [__programs > had, at === shot()]; }""", centre(page)) == [True, True]
     ready = page.evaluate("__programs")
     advance(page, 3.1)
@@ -345,7 +344,6 @@ light = lambda c: .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
 
 def test_city_lights_are_where_the_cities_are(base_url_empty, open_page):
     page = open_home(open_page, base_url_empty, reduced_motion=True)
-    wait_pictures(page)
     city, dark = page.evaluate(EARTH_AT, list(CITIES.values())), page.evaluate(EARTH_AT, list(DARK.values()))
     assert None not in city + dark
     assert min(map(light, city)) > 110 and max(map(light, dark)) < 90, (dict(zip(CITIES, city)), dict(zip(DARK, dark)))
@@ -382,9 +380,7 @@ def test_the_plain_earth_when_a_picture_is_missing(base_url_empty, open_page, an
 
 
 def still_day(open_page, base, **kw):
-    page = open_home(open_page, base, color_scheme="light", reduced_motion=True, **kw)
-    wait_pictures(page)
-    return page
+    return open_home(open_page, base, color_scheme="light", reduced_motion=True, **kw)
 
 
 def test_the_day_earth_lies_where_the_scene_has_it(base_url_empty, open_page):
@@ -395,6 +391,23 @@ def test_the_day_earth_lies_where_the_scene_has_it(base_url_empty, open_page):
         assert (b > r + 40) == (name in ("Red Sea", "Persian Gulf", "Black Sea")), (name, seen)
     r, g, b = seen["Anatolia"]   # Türkiye's amber
     assert r > 185 and r > b + 70, seen
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+def test_the_border_of_tuerkiye_stays_a_line_at_the_edge_of_the_globe(base_url_empty, open_page, scheme):
+    # there a pixel covers several degrees of ground, more than the border's picture knows distances for: the Black Sea and Syria must not turn into border
+    page = open_home(open_page, base_url_empty, color_scheme=scheme, reduced_motion=True)
+    page.evaluate("window.__edge = .1")
+    seen = []
+    for _ in range(80):
+        page.evaluate("() => { __sim.drag('start', 0, 0); __sim.drag('move', 8, 0); __sim.drag('end', 0, 0); }")
+        near, sea, inland, desert = page.evaluate(EARTH_AT, [(43.6, 33), (33.2, 29), (34.8, 38.6), (32.8, 38.6)])
+        if near and sea and inland and desert:
+            seen.append([max(abs(a - b) for a, b in zip(near, sea)), max(abs(a - b) for a, b in zip(inland, desert))])
+        elif seen:
+            break   # turned away
+    assert 8 < len(seen) < 80
+    assert max(max(d) for d in seen[-8:]) < 70, seen   # close to the edge: like the sea and the desert next to it
 
 
 def test_links_are_light_on_the_day_earth(base_url_empty, open_page):
@@ -409,13 +422,13 @@ def test_satellites_keep_their_colours_by_day(base_url_empty, open_page, width, 
     for where, least in (("earth", 5), ("sky", 15)):
         there, right = seen[where]
         assert there >= least and right >= there * .8, seen
+    assert seen["behind"][0] >= 5 and seen["behind"][1] == 0, seen   # and none shines through
 
 
 def test_the_dissolve_glows_amber_and_rose_by_day(base_url_empty, open_page):
     # at night its edge is added light; on a light picture that would burn out to white. At this moment the edge has left the Earth and has not reached the
     # signals' own amber and rose: without it there is next to none of either
     page = open_home(open_page, base_url_empty, width=760, height=640, color_scheme="light")
-    wait_pictures(page)
     stop(page)
     amber, rose, white = page.evaluate("""([x, y]) => { __dive(4, x, y, 7.2); const g = document.getElementById('gl'), c = document.createElement('canvas'); c.width = g.width; c.height = g.height; const o = c.getContext('2d');
       o.drawImage(g, 0, 0); const d = o.getImageData(0, 0, c.width, c.height).data, n = [0, 0, 0];
@@ -427,7 +440,6 @@ def test_the_dissolve_glows_amber_and_rose_by_day(base_url_empty, open_page):
 @pytest.mark.parametrize("width,height", [(1280, 900), (402, 730)])
 def test_text_reads_well_on_the_day_sky(base_url_empty, open_page, width, height):
     page = open_home(open_page, base_url_empty, width=width, height=height, color_scheme="light", reduced_motion=True)
-    wait_pictures(page)
     page.evaluate("document.fonts.ready.then(() => 1)")
     texts = page.evaluate("""() => ['.intro h1', '.intro p', 'nav .links a:not(.on)', '.cta a:not(.main)'].map((s) => { const e = document.querySelector(s), g = document.createRange();
       g.selectNodeContents(e); const r = g.getBoundingClientRect(); return [s, getComputedStyle(e).color.match(/[\\d.]+/g).map(Number), [r.left, r.top, r.right, r.bottom]]; })""")
@@ -439,14 +451,16 @@ def test_text_reads_well_on_the_day_sky(base_url_empty, open_page, width, height
         assert worst >= 4.5, (name, worst)
 
 
+@pytest.mark.parametrize("scheme", ["dark", "light"])
 @pytest.mark.parametrize("width,height", [(1280, 900), (402, 730)])
-def test_the_menu_reads_well_while_the_earth_is_behind_it(base_url_empty, open_page, width, height):
-    # in the middle of a dive by day: the Earth, as dark as the words, fills the scene up to the top of the window
-    page = open_home(open_page, base_url_empty, width=width, height=height, color_scheme="light")
-    wait_pictures(page)
+def test_the_menu_reads_well_while_the_earth_is_behind_it(base_url_empty, open_page, width, height, scheme):
+    # in the middle of a dive to Istanbul the Earth fills the scene up to the top of the window: by day as dark as the words, at night with Europe's lights, as light as they are
+    page = open_home(open_page, base_url_empty, width=width, height=height, color_scheme=scheme)
     page.evaluate("document.fonts.ready.then(() => 1)")
     stop(page)
-    page.evaluate("() => { const z = layout(document.getElementById('hero')).Z; __dive(4, z.x0 + (z.x1 - z.x0) * .62, z.y0 + (z.y1 - z.y0) * .55, 6.8); }")
+    run(page, 4)
+    assert page.evaluate("window.__sim.click(...window.__sim.dbg().g.ist)")
+    run(page, 2.8)
     words = page.evaluate("""() => [...document.querySelectorAll('.brand,nav .links a')].filter((e) => e.offsetParent).map((e) => { const g = document.createRange(); g.selectNodeContents(e); const r = g.getBoundingClientRect();
       return [e.textContent, getComputedStyle(e).color.match(/[\\d.]+/g).map(Number), [r.left, r.top, r.right, r.bottom]]; })""")
     page.add_style_tag(content=".hero .wrap *{visibility:hidden!important}")
@@ -455,14 +469,17 @@ def test_the_menu_reads_well_while_the_earth_is_behind_it(base_url_empty, open_p
         pixels = behind.crop([round(v) for v in box])
         worst = min(contrast(color, under) for _n, under in pixels.getcolors(1 << 24))
         assert worst >= 4.5, name
-    # below the menu it is the Earth in full: sea, mountains or sand, none of them near the pale sky it covers
-    under = behind.getpixel((round(width * .8), 200))
-    assert max(abs(a - b) for a, b in zip(under, (228, 236, 243))) > 60, under
+    # below the menu it is the Earth in full: by day sea, mountains or sand, none of them near the pale sky it covers; at night there are lights
+    strip = behind.crop((round(width * .5), 190, round(width * .95), 230))
+    if scheme == "light":
+        under = strip.resize((1, 1), Image.BOX).getpixel((0, 0))
+        assert max(abs(a - b) for a, b in zip(under, (228, 236, 243))) > 60, under
+    else:
+        assert max(light(under) for _n, under in strip.getcolors(1 << 24)) > 90
 
 
 def test_one_sky_for_the_page_and_the_scene(base_url_empty, open_page):
     page = open_home(open_page, base_url_empty, color_scheme="light", reduced_motion=True)
-    wait_pictures(page)
     page.add_style_tag(content=".hero .wrap *{visibility:hidden!important}")
     shot = lambda: Image.open(io.BytesIO(page.screenshot(full_page=True))).convert("RGB")
     with_scene = shot()
@@ -498,8 +515,6 @@ def test_night_is_the_same_after_a_look_at_the_day(base_url_empty, open_page):
 def test_a_lost_graphics_context_comes_back(base_url_empty, open_page, scheme, still):
     # with reduced motion too, where no loop draws the next frame
     page = open_home(open_page, base_url_empty, width=760, height=640, color_scheme=scheme, reduced_motion=still)
-    if scheme == "light":
-        wait_pictures(page)
     page.evaluate("""() => { const x = window.__lose = document.getElementById('gl').getContext('webgl2').getExtension('WEBGL_lose_context'); x.loseContext(); }""")
     page.wait_for_timeout(300)
     page.evaluate("window.__lose.restoreContext()")
@@ -538,8 +553,6 @@ def test_reduced_motion(base_url_empty, open_page):
 @pytest.mark.parametrize("scheme", ["dark", "light"])
 def test_reduced_motion_click_and_way_back(base_url_empty, open_page, scheme):
     page = open_home(open_page, base_url_empty, reduced_motion=True, color_scheme=scheme)
-    if scheme == "light":
-        wait_pictures(page)   # it changes the still picture when it arrives
     frame = "document.getElementById('gl').toDataURL()"
     globe = page.evaluate(frame)
     for go, leave in ((lambda: page.mouse.click(1280 * .75, 900 * .5), lambda: page.keyboard.press("Escape")),
