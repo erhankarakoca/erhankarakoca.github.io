@@ -1,6 +1,6 @@
-"""Research: five canvas scenes in both themes, the globe's Earth by day, the PHY tabs, still scenes with reduced motion.
+"""Research: five canvas scenes in both themes, the globe's Earth from NASA's pictures, the PHY tabs, still scenes with reduced motion.
 
-The scenes are 2D canvas and run at normal speed here; only the globe's Earth by day is drawn with WebGL, on a small canvas of its own. The tests wait for conditions; a fixed wait is used only where the point
+The scenes are 2D canvas and run at normal speed here; only the globe's Earth is drawn with WebGL, on a small canvas of its own. The tests wait for conditions; a fixed wait is used only where the point
 is that something runs, or stays still, for that long.
 """
 import io
@@ -21,7 +21,7 @@ LINES = ["The method behind all the other areas.", "Satellites that carry data a
          "Learned channel estimation, receivers and constellations.", "One base station that senses and communicates at once.",
          "Finding and classifying signals and jammers in a busy band."]
 COASTLINES = "**/world-atlas-2.0.2/*"
-TERRAIN = "**/assets/img/earth/*"
+PICTURES = "**/assets/img/earth/*"
 TALL = 3600   # a window this tall shows all five scenes at once
 
 # how many different colours a canvas shows in a 64 x 64 copy: 1 when blank, 100 and more for every scene
@@ -490,7 +490,7 @@ def test_reduced_motion_resize(base_url_empty, open_page):
 
 
 @pytest.mark.parametrize("late,first,scene", [
-    (COASTLINES, "document.fonts.ready.then(() => true)", "sN"),
+    (PICTURES, "window.__coast && realEarth.dbg().land && document.fonts.ready.then(() => true)", "sN"),
     ("**/manrope-latin-700.woff2", "window.__coast", "sP"),   # the labels' weight
 ])
 def test_reduced_motion_late_files(base_url_empty, open_page, late, first, scene):
@@ -501,10 +501,11 @@ def test_reduced_motion_late_files(base_url_empty, open_page, late, first, scene
     page.goto(base_url_empty + "/research/", wait_until="domcontentloaded")
     page.wait_for_function(first)
     page.wait_for_function("(id) => __draws[id] > 0", arg=scene)
-    assert len(held) == 1
+    assert held
     before = page.evaluate(PICTURE, scene)
     assert page.evaluate(COLOURS, scene) > 100
-    held[0].continue_()
+    for request in held:
+        request.continue_()
     page.wait_for_function(f"([id, was]) => ({PICTURE})(id) !== was", arg=[scene, before], timeout=5000)
     assert page.errors == []
 
@@ -523,9 +524,8 @@ def test_coastlines_missing(base_url_empty, open_page):
 
 
 # Is the day globe's land where the coastlines say, all the way to the globe's edge? Two copies of the page draw the same still
-# picture, one without the coastlines: where the first is clearly redder, there is land. (Shallow water near the coasts and the land's
-# shadow on the sea differ too, but they are no redder.) Both are without the terrain, so there are no clouds and no ice. What lies
-# over the globe is the same in both; where it hides the second picture's sea, a pixel is left out. Every other pixel of the disc is turned back into a
+# picture, one without the coastlines: where the first is clearly redder, there is land. Both are without NASA's pictures, so all land has one colour. What lies
+# over the globe is the same in both; where it hides the second picture's sea, and close to a satellite, a pixel is left out. Every other pixel of the disc is turned back into a
 # place on Earth and looked up in a flat map. Places within 3 px of a coast or 4 px of the edge are left out. The camera is the
 # scene's own: see cam, resize() and turn() in globeSim, and P().
 LAND = """async ([yaw, pitch, bare]) => {
@@ -545,14 +545,17 @@ LAND = """async ([yaw, pitch, bare]) => {
     const [mx, my] = proj([Math.atan2(X * cos(yaw) - z * sin(yaw), -X * sin(yaw) - z * cos(yaw)) * 180 / PI, Math.asin(y) * 180 / PI]);
     return map[(Math.min(H - 1, my | 0) * W + Math.min(W - 1, mx | 0)) * 4 + 3] > 127; };
   const NEAR = []; for (let a = -3; a < 4; a++) for (let b = -3; b < 4; b++) NEAR.push([a, b]);
+  // around every satellite's silver body: its wings, and its shadow
+  const over = new Set(); for (let i = 0; i < B.length; i++) if ((B[i] & 255) > 200 && (B[i] >> 8 & 255) > 200 && (B[i] >> 16 & 255) > 200) for (let a = -9; a < 10; a++) for (let b = -5; b < 6; b++) over.add(i + b * w + a);
   const n = { sea: 0, spilled: 0, land: 0, missing: 0 };
   for (let sy = Math.ceil(cy - R); sy < cy + R; sy += 2) for (let sx = Math.ceil(cx - R); sx < cx + R; sx += 2) {
     if (Math.hypot(sx + .5 - cx, sy + .5 - cy) > R - 4) continue;
     const under = B[sy * w + sx], red = under & 255, blue = under >> 16 & 255;
     if (blue < 90 || blue < red + 30 || blue < (under >> 8 & 255) + 10) continue;
+    if (over.has(sy * w + sx)) continue;
     const is = land(sx + .5, sy + .5);
     if (NEAR.some(([a, b]) => land(sx + .5 + a, sy + .5 + b) !== is)) continue;
-    const drawn = (A[sy * w + sx] & 255) - red > 28;
+    const drawn = (A[sy * w + sx] & 255) - red > 18;
     if (is) { n.land++; if (!drawn) n.missing++; } else { n.sea++; if (drawn) n.spilled++; } }
   return n; }"""
 
@@ -561,15 +564,15 @@ def test_day_land_follows_the_coastlines(base_url_empty, open_page):
     pages = []
     for with_land in (True, False):
         page = open_page(base_url_empty + "/404.html", height=1400, color_scheme="light", reduced_motion=True, init_script=RECORD + SEEDED)
-        page.route(TERRAIN, lambda r: r.abort())
+        page.route(PICTURES, lambda r: r.abort())
         if not with_land:
             page.route(COASTLINES, lambda r: r.abort())
         page.goto(base_url_empty + "/research/")
         page.evaluate("document.fonts.ready.then(() => 1)")
         pages.append(page)
     page, bare = pages
-    page.wait_for_function("window.__coast && dayEarth.dbg().land")
-    bare.wait_for_function("dayEarth.dbg().started")
+    page.wait_for_function("window.__coast && realEarth.dbg().land")
+    bare.wait_for_function("realEarth.dbg().started")
     yaw, tilt = -.35 + 2 * .05, .42   # the still picture is taken 2 s in
     # all the way round, with the Arctic (tilt 1.1) and Antarctica (tilt -.3) in view and, in between, at the horizon
     for to in (.42, 1.1, -.3):
@@ -586,50 +589,49 @@ def test_day_land_follows_the_coastlines(base_url_empty, open_page):
     assert [e for e in page.errors if "Failed to load resource" not in e] == []
 
 
-# what the globe scene's picture shows, in pixels: on the Earth sea, land, sand, Türkiye's amber and the pale marks; beside it the navy marks
+# what the globe scene's picture shows, in pixels: on the Earth sea, land, sand and city lights; on it and beside it the blue of the satellites' wings, right next to the
+# silver of their bodies
 SHOWS = """() => { const c = document.getElementById('sN'), w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data, R = Math.min(h * .36, w * .25);
-  const n = { sea: 0, green: 0, sand: 0, amber: 0, pale: 0, navy: 0 };
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const [r, g, b, a] = d.slice((y * w + x) * 4, (y * w + x) * 4 + 4), at = Math.hypot(x + .5 - w * .6, y + .5 - h * .47);
-    if (at < R - 3) { if (b > r + 30 && b > g + 15 && r < 130) n.sea++; else if (r > 225 && g > 100 && g < 190 && b < 110) n.amber++; else if (r > 190 && r > g + 20 && g > b + 20) n.sand++;
-      else if (g > b + 25 && r < 190) n.green++; else if (r > 210 && g > 205 && b > 190) n.pale++; }
-    else if (at > R * 1.03 && at < R * 1.3 && a > 200 && r < 50 && g < 60 && b < 90) n.navy++; }
+  const n = { sea: 0, green: 0, sand: 0, lights: 0, wings: 0, wingsBeside: 0 };
+  const near = (x, y, r, g, b, by) => { const i = (y * w + x) * 4; return Math.hypot(d[i] - r, d[i + 1] - g, d[i + 2] - b) < by; }, silver = (x, y) => [-6, -5, -4, -3, 3, 4, 5, 6].some((a) => near(x + a, y, 244, 247, 251, 8));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const [r, g, b] = d.slice((y * w + x) * 4, (y * w + x) * 4 + 3), at = Math.hypot(x + .5 - w * .6, y + .5 - h * .47), wing = near(x, y, 58, 79, 134, 14) && silver(x, y);
+    if (at < R - 3) { if (wing) n.wings++; else if (b > r + 50 && b > g + 15) n.sea++; else if (r > 170 && r > g + 15 && g > b + 15 && r < 250) n.sand++; else if (g > b + 25 && g > r - 25 && r < 170) n.green++; if (r > 200 && g > 150 && r > b + 15) n.lights++; }
+    else if (at > R * 1.05 && at < R * 1.3 && wing) n.wingsBeside++; }
   return n; }"""
 # after GPU_MEMORY: how often the page has asked for WebGL
 ASKED = "(() => { const H = HTMLCanvasElement.prototype, get = H.getContext; window.__gl = 0; H.getContext = function (type, ...a) { if (/webgl/.test(type)) __gl++; return get.call(this, type, ...a); }; })();"
-STARTED, SHOWN = "dayEarth.dbg().started", "dayEarth.dbg().land && dayEarth.dbg().terrain === 1"
+STARTED, SHOWN = "realEarth.dbg().started", "realEarth.dbg().land && realEarth.dbg().pictures === 1"
 
 
-def test_the_day_globe_is_the_earth_of_home(base_url_empty, open_page):
+def test_the_globe_is_the_earth_of_home(base_url_empty, open_page):
     page = open_page(base_url_empty + "/404.html", height=1400, init_script=GPU_MEMORY + ASKED)
     asked = []
     page.on("request", lambda r: asked.append(r.url.rsplit("/", 1)[1]))
     page.goto(base_url_empty + "/research/")
     show(page, "sN")
-    page.wait_for_timeout(500)
-    # nothing of it at night
-    assert page.evaluate(f"[__gl, __mb(), {STARTED}]") == [0, 0, False]
-    assert not {"countries-110m.json", "land-2048.webp", "data-2048.webp"} & set(asked)
+    page.wait_for_function(SHOWN, timeout=10000)
+    page.wait_for_function(f"() => {{ const n = ({SHOWS})(); return n.lights > 250 && n.sand + n.green < 1500; }}", timeout=10000)
+    assert {"countries-110m.json", "ground-2048.webp", "lights-2048.webp", "border.webp"} <= set(asked)
+    night = page.evaluate("__mb()")
     page.click("#themeBtn")
     page.wait_for_function(SHOWN, timeout=10000)
-    page.wait_for_function(f"() => {{ const n = ({SHOWS})(); return n.sea > 9000 && n.green > 4000 && n.sand > 2500 && n.amber > 50; }}", timeout=10000)
-    assert {"countries-110m.json", "land-2048.webp", "data-2048.webp"} <= set(asked)
+    page.wait_for_function(f"() => {{ const n = ({SHOWS})(); return n.sea > 9000 && n.green > 3000 && n.sand > 2500; }}", timeout=10000)
     assert not [name for name in asked if "three" in name or "4096" in name]
     assert page.locator(".scene canvas").count() == len(SCENES)   # its own canvas is not on the page
-    held = page.evaluate("__mb()")
-    assert held == pytest.approx(32, abs=1)   # the map of land and the two files, 11 MB each
-    # away when the theme turns dark; back without asking for the files again
-    page.click("#themeBtn")
-    assert page.evaluate("__mb()") < .01
-    page.wait_for_function(f"() => ({LUM})() < .2", timeout=5000)
+    # the map of land and the ground, 11 MB each, and a small one; at night the lights too, in grey
+    day = page.evaluate("__mb()")
+    assert day == pytest.approx(21.7, abs=.5) and night - day == pytest.approx(2.67, abs=.1)
+    # and back without asking for the files again
     before = len(asked)
     page.click("#themeBtn")
-    page.wait_for_function(SHOWN, timeout=10000)
-    assert page.evaluate("__gl") == 1 and page.evaluate("__mb()") == held and len(asked) == before
+    page.wait_for_function(f"(mb) => {SHOWN} && ({LUM})() < .3 && __mb() === mb", arg=night, timeout=10000)
+    assert page.evaluate("__gl") == 1 and len(asked) == before
     assert page.errors == []
 
 
-def test_the_day_earth_waits_for_the_screen(base_url_empty, open_page):
-    page = open_page(base_url_empty + "/404.html", height=500, color_scheme="light", init_script=ASKED)
+@pytest.mark.parametrize("scheme,files", [("dark", 3), ("light", 2)])
+def test_the_earth_waits_for_the_screen(base_url_empty, open_page, scheme, files):
+    page = open_page(base_url_empty + "/404.html", height=500, color_scheme=scheme, init_script=ASKED)
     asked = []
     page.on("request", lambda r: asked.append(r.url) if "/img/earth/" in r.url else None)
     page.goto(base_url_empty + "/research/")
@@ -638,7 +640,7 @@ def test_the_day_earth_waits_for_the_screen(base_url_empty, open_page):
     assert page.evaluate(f"[__gl, {STARTED}]") == [0, False] and asked == []
     page.locator("#sN").scroll_into_view_if_needed()
     page.wait_for_function(SHOWN, timeout=10000)
-    assert len(asked) == 2
+    assert len(asked) == files
     # and it rests when the globe has left the screen
     page.evaluate("(() => { const draw = WebGL2RenderingContext.prototype.drawArrays; window.__drawn = 0; WebGL2RenderingContext.prototype.drawArrays = function (...a) { __drawn++; return draw.apply(this, a); }; })()")
     page.wait_for_function("__drawn > 5", timeout=5000)
@@ -650,16 +652,12 @@ def test_the_day_earth_waits_for_the_screen(base_url_empty, open_page):
     assert page.errors == []
 
 
-def test_marks_are_light_on_the_day_earth_and_ink_beside_it(base_url_empty, open_page):
-    # on the plain Earth, so that no snow or cloud is taken for a mark
-    page = open_page(base_url_empty + "/404.html", height=1400, color_scheme="light", reduced_motion=True, init_script=SEEDED)
-    page.route(TERRAIN, lambda r: r.abort())
-    page.goto(base_url_empty + "/research/")
-    page.wait_for_function("dayEarth.dbg().land")
+def test_satellites_keep_their_colours_by_day(base_url_empty, open_page):
+    # over the panel and over the Earth alike: blue wings and a silver body
+    page = open_page(base_url_empty + "/research/", height=1400, color_scheme="light", reduced_motion=True, init_script=SEEDED)
+    page.wait_for_function(SHOWN, timeout=10000)
     seen = page.evaluate(SHOWS)
-    assert seen["sea"] > 9000 and seen["green"] > 4000 and seen["sand"] < 1000, seen   # plain: no sand but for the amber lines
-    assert seen["pale"] > 100 and seen["navy"] > 100, seen
-    assert [e for e in page.errors if "Failed to load resource" not in e] == []
+    assert seen["wings"] > 60 and seen["wingsBeside"] > 60, seen
 
 
 def test_the_flat_day_globe_without_webgl(base_url_empty, open_page):
@@ -668,7 +666,7 @@ def test_the_flat_day_globe_without_webgl(base_url_empty, open_page):
     show(page, "sN")
     page.wait_for_function(f"() => ({LUM})() > .6", timeout=5000)
     seen = page.evaluate(SHOWS)
-    assert seen["sea"] < 500 and seen["navy"] > 100, seen
+    assert seen["sea"] < 500 and seen["wings"] > 60 and seen["wingsBeside"] > 60, seen
     assert page.errors == []
 
 

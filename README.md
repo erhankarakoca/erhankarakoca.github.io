@@ -124,7 +124,8 @@ import numpy as np
 ### A figure with a caption
 
 Put the picture in `assets/img/` and write this HTML in the post, with empty lines around it. (The folder `earth` in there
-belongs to the globes on Home and Research; leave it as it is.)
+belongs to the globes on Home and Research; leave it as it is. Its pictures are made from NASA's; `SOURCES.txt` in it
+says which.)
 
 ```html
 <figure>
@@ -221,7 +222,8 @@ recognises by their ending, and it cannot tell what a photo *shows*.
 ```
 
 They build the site and open it in a headless browser, which takes about five minutes. They work on temporary
-copies, so your posts and photos are not touched. For a quick run without the browser tests:
+copies, so your posts and photos are not touched. With `SITE_BROWSER=chrome` in front they use the Google Chrome of
+your computer instead of the browser that Playwright downloads. For a quick run without the browser tests:
 
 ```sh
 .venv/bin/pytest --ignore=tests/browser

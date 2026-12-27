@@ -1,17 +1,18 @@
 /* Research: five scenes on canvas, each a function that returns a sim (resize, step, draw; some also drag, turned, hover).
    mount() runs a sim in its canvas. The PHY panel has four scenes, picked by the tabs. The start-up code is at the end.
-   The theme switch comes from theme.js, the globe's Earth by day from earth.js; d3 and topojson-client are used for the coastlines only. */
+   The theme switch comes from theme.js, the globe's Earth from earth.js; d3 and topojson-client are used for the coastlines only. */
 /* ---------- theme: night (dark) and day (light) palettes for the scenes ----------
    fg: lines and text; acc/acc2: amber and rose; accInk/acc2Ink: amber and rose for text, darker by day so that small text stays
    readable (--acc-ink and --acc2-ink in site.css); bg: the scene panel (text outlines, fills that hide what is behind);
    wh: highlight cores (white at night, near-black ink by day). The scenes read these every frame, so a switch
    changes the colours without restarting anything. */
 const THEMES={
-  dark:{day:false,fg:[236,232,222],acc:[255,181,71],acc2:[255,96,146],accInk:[255,181,71],acc2Ink:[255,96,146],bg:[7,11,26],wh:[255,255,255]},
-  light:{day:true,fg:[28,36,66],acc:[224,138,0],acc2:[216,27,96],accInk:[163,96,12],acc2Ink:[194,24,91],bg:[234,240,247],wh:[18,24,47]}
+  dark:{day:false,fg:[236,232,222],acc:[255,181,71],acc2:[255,96,146],accInk:[255,181,71],acc2Ink:[255,96,146],bg:[7,11,26],wh:[255,255,255],wing:[125,138,172],body:[208,204,195]},
+  light:{day:true,fg:[28,36,66],acc:[224,138,0],acc2:[216,27,96],accInk:[163,96,12],acc2Ink:[194,24,91],bg:[234,240,247],wh:[18,24,47],wing:[58,79,134],body:[244,247,251],rim:[31,44,78]}
 };
-// on the light theme's Earth, which is dark, the globe scene uses the night's light colours, over a faint shadow of themselves
-const ON_EARTH={...THEMES.dark,day:true},SHADOW=Object.fromEntries(Object.entries(ON_EARTH).map(([k,v])=>[k,k==='day'?v:[8,18,40]]));
+// on the Earth in the light theme, which is darker than its panel, the globe scene uses the night's light colours, over a faint shadow of themselves. The satellites
+// (wing, body, rim) keep their colours, as on Home
+const ON_EARTH={...THEMES.light,...THEMES.dark,day:true,wing:THEMES.light.wing,body:THEMES.light.body},SHADOW=Object.fromEntries(Object.entries(ON_EARTH).map(([k,v])=>[k,k==='day'?v:[8,18,40]]));
 let PAL,BG,WH;
 const usePalette=p=>{PAL=p;BG=p.bg;WH=p.wh;};
 const applyTheme=()=>usePalette(THEMES[document.documentElement.dataset.theme==='light'?'light':'dark']);
@@ -86,50 +87,50 @@ function steps(ctx,labels,active,extra,w){
   return y+2;
 }
 
-/* ---------- the globe's Earth by day ----------
-   The same Earth as on Home (earth.js). WebGL 2 draws it on a small canvas of its own, just large enough for the Earth and its halo, and the scene copies that
-   into its picture; so it is in still pictures and on paper too. It starts when the globe is on the screen for the first time by day, and gives
-   its pictures back when the theme turns dark. draw() gives the canvas and its place in the scene, or null: at night, without WebGL 2, and while the
-   graphics card is taken away; the scene then draws a flat globe itself. */
-const dayEarth=(()=>{
-  const cv=document.createElement('canvas'),BLANK=new ImageData(1,1),u={};
-  let gl=null,off=false,seen=false,map=null,mapped=false,terrain=null,shown=0,tex=[];
+/* ---------- the globe's Earth ----------
+   The same Earth as on Home (earth.js), by day and at night. WebGL 2 draws it on a small canvas of its own, just large enough for the Earth and its halo, and the
+   scene copies that into its picture; so it is in still pictures and on paper too. It starts when the globe is on the screen for the first time, and swaps its pictures
+   with the theme. draw() gives the canvas and its place in the scene, or null: without WebGL 2, and while the graphics card is taken away; the scene then draws a flat
+   globe itself. */
+const realEarth=(()=>{
+  const cv=document.createElement('canvas'),BLANK=new ImageData(1,1),SAMPLERS=['uLand','uGround','uLights','uBorder'],u={};
+  let gl=null,off=false,seen=false,map=null,mapped=false,arriving=null,day=false,shown=0,tex=[];
   // uAt: where the Earth's centre is on this canvas, and its radius, in pixels; uF: how many radii away the eye is (the scene's camera, see P)
   const VS=`#version 300 es
     void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.);}`;
   const FS=`#version 300 es
-    precision highp float;precision highp sampler2D;uniform vec3 uAt;uniform float uF;uniform mat3 uTurn;out vec4 o;${EARTH.glsl}
-    void main(){o=earthAlong(vec3(0.,0.,uF),normalize(vec3((gl_FragCoord.xy-uAt.xy)/uAt.z,-uF)),uTurn,vec3(0.,0.,-1.));}`;
-  const put=(k,picture,flip=false)=>{gl.deleteTexture(tex[k]);tex[k]=gl.createTexture();gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_2D,tex[k]);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,flip);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,picture);gl.generateMipmap(gl.TEXTURE_2D);
+    precision highp float;precision highp sampler2D;uniform vec3 uAt;uniform float uF;uniform mat3 uTurn;uniform bool uNight;out vec4 o;${EARTH.glsl}
+    void main(){o=earthAlong(vec3(0.,0.,uF),normalize(vec3((gl_FragCoord.xy-uAt.xy)/uAt.z,-uF)),uTurn,uNight);}`;
+  // a picture for a sampler; all but the map and the ground are grey, and take a quarter of the room
+  const put=(name,picture)=>{const k=SAMPLERS.indexOf(name),grey=k>1;gl.deleteTexture(tex[k]);tex[k]=gl.createTexture();gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_2D,tex[k]);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,k===0);gl.texImage2D(gl.TEXTURE_2D,0,grey?gl.R8:gl.RGBA8,grey?gl.RED:gl.RGBA,gl.UNSIGNED_BYTE,picture);gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     const x=gl.getExtension('EXT_texture_filter_anisotropic');if(x)gl.texParameterf(gl.TEXTURE_2D,x.TEXTURE_MAX_ANISOTROPY_EXT,gl.getParameter(x.MAX_TEXTURE_MAX_ANISOTROPY_EXT));};
-  const clear=()=>{for(const k of [0,1,2])put(k,BLANK);mapped=false;terrain=null;shown=0;};
+  const letGo=()=>{for(const name of SAMPLERS.slice(1))put(name,BLANK);arriving=null;shown=0;};
   // at the start, and again when a lost graphics card comes back
   function begin(){const p=gl.createProgram();
     for(const [type,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);gl.attachShader(p,s);}
     gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))return false;gl.useProgram(p);
-    for(const n of ['uAt','uF','uTurn','uLand','uGround','uData','uHas','uTer','uCl','uT','uTr','uTr2'])u[n]=gl.getUniformLocation(p,n);
-    gl.uniform1i(u.uLand,0);gl.uniform1i(u.uGround,1);gl.uniform1i(u.uData,2);gl.uniform1f(u.uCl,1);
-    gl.uniform3fv(u.uTr,ON_EARTH.acc.map(v=>v/255));gl.uniform3fv(u.uTr2,ON_EARTH.acc2.map(v=>v/255));tex=[];clear();return true;}
+    for(const n of ['uAt','uF','uTurn','uNight','uHas','uTer','uT','uTr','uTr2'])u[n]=gl.getUniformLocation(p,n);SAMPLERS.forEach((n,k)=>gl.uniform1i(gl.getUniformLocation(p,n),k));
+    gl.uniform3fv(u.uTr,ON_EARTH.acc.map(v=>v/255));gl.uniform3fv(u.uTr2,ON_EARTH.acc2.map(v=>v/255));tex=[];put('uLand',BLANK);mapped=false;letGo();return true;}
   function start(){gl=cv.getContext('webgl2',{antialias:false,depth:false});if(!gl||!begin()){off=true;return false;}
     cv.addEventListener('webglcontextlost',e=>{e.preventDefault();redraw();});cv.addEventListener('webglcontextrestored',()=>{off=!begin();redraw();});
     EARTH.map().then(m=>{map=m;redraw();});return true;}
   new IntersectionObserver((es,o)=>{if(!es.some(e=>e.isIntersecting))return;o.disconnect();seen=true;redraw();}).observe(document.getElementById('sN'));
-  addEventListener('themechange',()=>{if(gl&&!PAL.day&&!gl.isContextLost()){clear();cv.width=cv.height=1;}});
   return {draw(cam,t,D){
-    if(!PAL.day||!seen||off||!gl&&!start()||gl.isContextLost())return null;
-    if(map&&!mapped){put(0,map,true);mapped=true;}
-    if(!terrain)terrain=EARTH.arrival(2048,STILL,(i,picture)=>put(1+i,picture));
+    if(!seen||off||!gl&&!start()||gl.isContextLost())return null;
+    if(map&&!mapped){put('uLand',map);mapped=true;}
+    if(arriving&&day!==PAL.day)letGo();
+    if(!arriving)arriving=EARTH.arrival(day=PAL.day,2048,STILL,put);
     // D: the scene's pixels per CSS pixel. The canvas lies on whole pixels of the scene's, so that nothing is blurred
     const R=cam.s*D,half=Math.ceil(R*1.17)+1,x=Math.round(cam.cx*D)-half,y=Math.round(cam.cy*D)-half,n=2*half;
     if(cv.width!==n){cv.width=cv.height=n;gl.viewport(0,0,n,n);}
     const cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
     gl.uniform3f(u.uAt,cam.cx*D-x,n-(cam.cy*D-y),R);gl.uniform1f(u.uF,cam.f);gl.uniformMatrix3fv(u.uTurn,false,[cy,0,-sy,-sp*sy,cp,-sp*cy,cp*sy,sp,cp*cy]);
-    gl.uniform1f(u.uHas,mapped?1:0);gl.uniform1f(u.uTer,shown=terrain(t));gl.uniform1f(u.uT,t);
+    gl.uniform1i(u.uNight,day?0:1);gl.uniform1f(u.uHas,mapped?1:0);gl.uniform1f(u.uTer,shown=arriving(t));gl.uniform1f(u.uT,t);
     gl.drawArrays(gl.TRIANGLES,0,3);return {cv,x:x/D,y:y/D,size:n/D};},
-    // for checking: whether it has started, whether the land is there, and how much of the terrain
-    dbg:()=>({started:!!gl,land:mapped,terrain:shown})};
+    // for checking: whether it has started, whether the land is there, and how much of the pictures shows
+    dbg:()=>({started:!!gl,land:mapped,pictures:shown})};
 })();
 
 /* ===================== 02 NTN: globe with real land + routed data ===================== */
@@ -174,7 +175,8 @@ function globeSim(){
       for(const y of adj[x]){const d=dist[x]+dd(sp[x],sp[y])+.12;if(d<dist[y]){dist[y]=d;prev[y]=x;}}}
     if(sa!==sb&&prev[sb]<0)return null;const path=[sb];while(path[0]!==sa)path.unshift(prev[path[0]]);return path;}
   const orbit=(u,Om)=>{const x=RS*Math.cos(u),z=RS*Math.sin(u),y1=-z*Math.sin(INC),z1=z*Math.cos(INC),c=Math.cos(Om),s=Math.sin(Om);return [x*c+z1*s,y1,-x*s+z1*c];};
-  const occl=q=>q.z>0&&(q.X*q.X+q.Y*q.Y)<1;
+  // behind the globe, as the camera sees it: beyond the horizon (at depth -1/f), and inside the disc, which is a little larger than R from f radii away
+  const occl=q=>q.z>-1/cam.f&&Math.hypot(q.x-cam.cx,q.y-cam.cy)<cam.s*cam.f/Math.sqrt(cam.f*cam.f-1);
   let sp=[],route=null,routeT=-99;
   const TAU=Math.PI*2,LOCD=8.5,ER=6371;let loc=null,cut=false;const rNoise=new Map();
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nrm=a=>{const l=Math.hypot(...a);return a.map(x=>x/l);};
@@ -229,8 +231,9 @@ function globeSim(){
       if(!seen||over)next(t);},
     draw(ctx,w,h,t){
       if(cut){STEPS.delete(ctx.canvas);cut=false;}   // the caption must not go on telling about what was cut off
-      const D=ctx.getTransform().a,E=dayEarth.draw(cam,t,D);
-      if(E){
+      const D=ctx.getTransform().a,E=realEarth.draw(cam,t,D);
+      if(E&&!PAL.day){this.sky(ctx,t);ctx.drawImage(E.cv,E.x,E.y,E.size,E.size);this.over(ctx,w,t)();}
+      else if(E){
         // What lies over the globe is drawn beside the Earth in the day's ink, and on it in light colours over a faint shadow, to the lower right as the coasts'
         // own, so that it is easy to see on sand and snow too. Not with clipping, which takes phones five times as long: the ink goes everywhere, is wiped off the
         // Earth's disc, and the Earth comes in behind it; the light goes on a canvas of its own, is cut to the disc and laid on top. The disc is a little larger
@@ -251,10 +254,12 @@ function globeSim(){
       else{ctx.fillStyle=loc?C(PAL.accInk,1):C(fg,.3);htext(ctx,'localize',w-20,28);const wl=ctx.measureText('localize').width;ctx.fillStyle=loc?C(fg,.3):C(PAL.accInk,1);htext(ctx,'communicate',w-20-wl-16,28);}
       ctx.textAlign='left';
     },
-    // the globe itself, flat: at night, and by day where dayEarth does not draw
+    // the stars at night
+    sky(ctx,t){for(const [sx,sy,sa,sp2] of stars){ctx.fillStyle=C(PAL.fg,sa*(.6+.4*Math.sin(t*.8+sp2)));ctx.fillRect(sx,sy,1.1,1.1);}},
+    // the globe itself, flat, where realEarth does not draw
     flat(ctx,t){
       const fg=PAL.fg,acc=PAL.acc,acc2=PAL.acc2,R=cam.s;
-      if(!PAL.day)for(const [sx,sy,sa,sp2] of stars){ctx.fillStyle=C(fg,sa*(.6+.4*Math.sin(t*.8+sp2)));ctx.fillRect(sx,sy,1.1,1.1);}
+      if(!PAL.day)this.sky(ctx,t);
       let g=ctx.createRadialGradient(cam.cx,cam.cy,R*.9,cam.cx,cam.cy,R*1.45);g.addColorStop(0,C(acc2,PAL.day?.11:.22));g.addColorStop(1,C(acc2,0));ctx.fillStyle=g;ctx.beginPath();ctx.arc(cam.cx,cam.cy,R*1.45,0,Math.PI*2);ctx.fill();
       g=ctx.createRadialGradient(cam.cx-R*.35,cam.cy-R*.4,R*.1,cam.cx,cam.cy,R);g.addColorStop(0,PAL.day?'#f1f7fc':'#16224a');g.addColorStop(1,PAL.day?'#b7cfe5':'#080d20');ctx.fillStyle=g;ctx.beginPath();ctx.arc(cam.cx,cam.cy,R,0,Math.PI*2);ctx.fill();
       const shade=q=>Math.max(0,q.X*LC[0]+q.Y*LC[1]+q.z*LC[2]);
@@ -282,7 +287,8 @@ function globeSim(){
       // satellites with short trails
       sats.forEach((s,i)=>{const q=sq[i];if(occl(q))return;const u=s.u0+NM*t;let pv=q;
         for(let j=1;j<=6;j++){const qq=P(cam,...orbit(u-j*.03,s.Om));if(occl(qq))break;ctx.strokeStyle=C(fg,.35*(1-j/7));ctx.beginPath();ctx.moveTo(pv.x,pv.y);ctx.lineTo(qq.x,qq.y);ctx.stroke();pv=qq;}
-        ctx.fillStyle=C(fg,q.z>0?.55:1);ctx.fillRect(q.x-1.6,q.y-1.6,3.2,3.2);});
+        const a=q.z>0?.55:1,k=Math.min(1,cam.s/150),bar=(c,w,h)=>{ctx.fillStyle=C(c,a);ctx.fillRect(q.x-w*k/2,q.y-h*k/2,w*k,h*k);};
+        if(PAL.day){bar(PAL.rim,12.4,4);bar(PAL.rim,5,6);}bar(PAL.wing,11,2.6);bar(PAL.body,3.6,4.6);});   // two wings and a body, by day with a dark edge
       // cities
       for(const c of cities){if(!sight(c.v))continue;const q=P(cam,...c.v);ctx.fillStyle=C(fg,.75);ctx.beginPath();ctx.arc(q.x,q.y,1.8,0,Math.PI*2);ctx.fill();}
       // routed data

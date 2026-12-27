@@ -1,0 +1,16 @@
+The pictures in this folder were made for this site from these sources:
+
+ground-4096.webp, ground-2048.webp
+  NASA Earth Observatory, Blue Marble: Next Generation with topography and bathymetry, August 2004 (Reto Stöckli).
+  Changed: the land is brighter, the sea and the large lakes have new blues.
+  https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry
+
+lights-4096.webp, lights-2048.webp
+  NASA Earth Observatory, Black Marble 2016 (images by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA GSFC).
+  Changed: scaled down so that small towns stay visible.
+  https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps
+
+border.webp
+  The distance to the border of Türkiye, from Natural Earth 1:50m (public domain), through the world-atlas 2.0.2 package.
+
+NASA does not endorse this site. Its terms: https://www.nasa.gov/nasa-brand-center/images-and-media/
