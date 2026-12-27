@@ -101,9 +101,9 @@ const realEarth=(()=>{
   const FS=`#version 300 es
     precision highp float;precision highp sampler2D;uniform vec3 uAt;uniform float uF;uniform mat3 uTurn;uniform bool uNight;out vec4 o;${EARTH.glsl}
     void main(){o=earthAlong(vec3(0.,0.,uF),normalize(vec3((gl_FragCoord.xy-uAt.xy)/uAt.z,-uF)),uTurn,uNight);}`;
-  // a picture for a sampler; all but the map and the ground are grey, and take a quarter of the room
-  const put=(name,picture)=>{const k=SAMPLERS.indexOf(name),grey=k>1;gl.deleteTexture(tex[k]);tex[k]=gl.createTexture();gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_2D,tex[k]);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,k===0);gl.texImage2D(gl.TEXTURE_2D,0,grey?gl.R8:gl.RGBA8,grey?gl.RED:gl.RGBA,gl.UNSIGNED_BYTE,picture);gl.generateMipmap(gl.TEXTURE_2D);
+  // a picture for a sampler; the lights are grey and take a quarter of the room, the border has two channels
+  const put=(name,picture)=>{const k=SAMPLERS.indexOf(name),[as,of]=[[gl.RGBA8,gl.RGBA],[gl.RGBA8,gl.RGBA],[gl.R8,gl.RED],[gl.RG8,gl.RG]][k];gl.deleteTexture(tex[k]);tex[k]=gl.createTexture();gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_2D,tex[k]);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,k===0);gl.texImage2D(gl.TEXTURE_2D,0,as,of,gl.UNSIGNED_BYTE,picture);gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     const x=gl.getExtension('EXT_texture_filter_anisotropic');if(x)gl.texParameterf(gl.TEXTURE_2D,x.TEXTURE_MAX_ANISOTROPY_EXT,gl.getParameter(x.MAX_TEXTURE_MAX_ANISOTROPY_EXT));};
   const letGo=()=>{for(const name of SAMPLERS.slice(1))put(name,BLANK);arriving=null;shown=0;};
@@ -111,8 +111,8 @@ const realEarth=(()=>{
   function begin(){const p=gl.createProgram();
     for(const [type,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);gl.attachShader(p,s);}
     gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))return false;gl.useProgram(p);
-    for(const n of ['uAt','uF','uTurn','uNight','uHas','uTer','uT','uTr','uTr2'])u[n]=gl.getUniformLocation(p,n);SAMPLERS.forEach((n,k)=>gl.uniform1i(gl.getUniformLocation(p,n),k));
-    gl.uniform3fv(u.uTr,ON_EARTH.acc.map(v=>v/255));gl.uniform3fv(u.uTr2,ON_EARTH.acc2.map(v=>v/255));tex=[];put('uLand',BLANK);mapped=false;letGo();return true;}
+    for(const n of ['uAt','uF','uTurn','uNight','uHas','uTer','uDpr'])u[n]=gl.getUniformLocation(p,n);SAMPLERS.forEach((n,k)=>gl.uniform1i(gl.getUniformLocation(p,n),k));
+    tex=[];put('uLand',BLANK);mapped=false;letGo();return true;}
   function start(){gl=cv.getContext('webgl2',{antialias:false,depth:false});if(!gl||!begin()){off=true;return false;}
     cv.addEventListener('webglcontextlost',e=>{e.preventDefault();redraw();});cv.addEventListener('webglcontextrestored',()=>{off=!begin();redraw();});
     EARTH.map().then(m=>{map=m;redraw();});return true;}
@@ -127,7 +127,7 @@ const realEarth=(()=>{
     if(cv.width!==n){cv.width=cv.height=n;gl.viewport(0,0,n,n);}
     const cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
     gl.uniform3f(u.uAt,cam.cx*D-x,n-(cam.cy*D-y),R);gl.uniform1f(u.uF,cam.f);gl.uniformMatrix3fv(u.uTurn,false,[cy,0,-sy,-sp*sy,cp,-sp*cy,cp*sy,sp,cp*cy]);
-    gl.uniform1i(u.uNight,day?0:1);gl.uniform1f(u.uHas,mapped?1:0);gl.uniform1f(u.uTer,shown=arriving(t));gl.uniform1f(u.uT,t);
+    gl.uniform1i(u.uNight,day?0:1);gl.uniform1f(u.uHas,mapped?1:0);gl.uniform1f(u.uTer,shown=arriving(t));gl.uniform1f(u.uDpr,D);
     gl.drawArrays(gl.TRIANGLES,0,3);return {cv,x:x/D,y:y/D,size:n/D};},
     // for checking: whether it has started, whether the land is there, and how much of the pictures shows
     dbg:()=>({started:!!gl,land:mapped,pictures:shown})};

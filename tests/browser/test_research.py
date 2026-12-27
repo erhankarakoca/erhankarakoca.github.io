@@ -611,7 +611,7 @@ def test_the_globe_is_the_earth_of_home(base_url_empty, open_page):
     show(page, "sN")
     page.wait_for_function(SHOWN, timeout=10000)
     page.wait_for_function(f"() => {{ const n = ({SHOWS})(); return n.lights > 250 && n.sand + n.green < 1500; }}", timeout=10000)
-    assert {"countries-110m.json", "ground-2048.webp", "lights-2048.webp", "border.webp"} <= set(asked)
+    assert {"land-110m.json", "ground-2048.webp", "lights-2048.webp", "border.webp"} <= set(asked)
     night = page.evaluate("__mb()")
     page.click("#themeBtn")
     page.wait_for_function(SHOWN, timeout=10000)

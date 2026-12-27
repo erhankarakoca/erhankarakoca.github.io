@@ -36,6 +36,16 @@ EARTH_AT = """(places) => { const gl = document.getElementById('gl'), W = gl.wid
       p.project(cam); return [Math.round((p.x + 1) / 2 * W), Math.round((1 - p.y) / 2 * gl.height)]; }); };
   window.__sim.render(0); const c = document.createElement('canvas'); c.width = W; c.height = gl.height; const x = c.getContext('2d'); x.drawImage(gl, 0, 0); G3.draw = draw; window.__sim.render(0);
   return ats.map((a) => { if (!a) return null; const d = x.getImageData(a[0] - 2, a[1] - 2, 5, 5).data, s = [0, 0, 0]; for (let i = 0; i < d.length; i++) if (i % 4 < 3) s[i % 4] += d[i] / 25; return s.map(Math.round); }); }"""
+# how much the border of Türkiye changes the picture at every place [latitude, longitude], 0 to 255: the largest change within a pixel of it. Now, without moving on.
+# outline: 0 or 1 draws only the one from afar, or only the one for close up, whatever the distance
+BORDER = """([places, outline]) => { const gl = document.getElementById('gl'), W = gl.width, H = gl.height, draw = G3.draw, u = G3.earth(), border = u.uBorder.value; let ats;
+  const picture = () => { window.__sim.render(0); const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(gl, 0, 0); return x.getImageData(0, 0, W, H).data; };
+  G3.draw = function (scene, cam, E) { draw.call(this, scene, cam, E); if (E) ats = places.map(([la, lo]) => { const p = new THREE.Vector3(...G3.ll(la, lo)).applyMatrix4(E.spin.matrixWorld).project(cam); return [Math.round((p.x + 1) / 2 * W), Math.round((1 - p.y) / 2 * H)]; }); };
+  const use = (data, w, h) => { const t = u.uBorder.value = new THREE.DataTexture(data, w, h, THREE.RGFormat); t.generateMipmaps = true; t.minFilter = border ? border.minFilter : THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = border ? border.anisotropy : 1; t.unpackAlignment = 1; t.needsUpdate = true; };
+  if (outline !== null) { const im = border.image, c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data, one = new Uint8Array(c.width * c.height * 2);
+    for (let i = 0; i < one.length; i++) one[i] = d[(i >> 1) * 4 + outline]; use(one, c.width, c.height); }
+  const on = picture(); use(new Uint8Array([0, 0]), 1, 1); const off = picture(); u.uBorder.value = border; G3.draw = draw; window.__sim.render(0);
+  return ats.map(([X, Y]) => { let m = 0; for (let y = Y - 1; y < Y + 2; y++) for (let x = X - 1; x < X + 2; x++) for (let k = 0; k < 3; k++) { const i = (y * W + x) * 4 + k; m = Math.max(m, Math.abs(on[i] - off[i])); } return m; }); }"""
 # the satellites by day, over the sky, over the Earth and behind it (away from those in front): how many there are, and at how many the picture shows both the blue of the wings
 # and the silver of the body
 SATELLITES = """() => { const gl = document.getElementById('gl'), W = gl.width, H = gl.height, draw = G3.draw, at = [];
@@ -340,6 +350,10 @@ def test_the_earth_comes_back_with_its_pictures(base_url_empty, open_page, case,
 CITIES = {"Istanbul": (41.05, 28.95), "Cairo": (30.05, 31.24), "Delhi": (28.6, 77.2), "Riyadh": (24.7, 46.7), "Moscow": (55.75, 37.6)}
 DARK = {"Sahara": (24, 12), "Tibet": (33, 86), "Arabian Sea": (14, 63), "Rub al Khali": (19.5, 51), "Kara Kum": (39.6, 59.5)}
 light = lambda c: .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
+# from the sea to the land at five longitudes: the border is somewhere on each of these lines
+BLACK_SEA_COAST = [(43 - i / 10, lon) for lon in (31.5, 33, 35, 37, 39) for i in range(27)]
+MARMARA = [(40.35 + i / 12, 27.7 + j / 6) for i in range(9) for j in range(8)]
+INLAND = [(38.6 + i / 5, 32 + j) for i in range(4) for j in range(8)]
 
 
 def test_city_lights_are_where_the_cities_are(base_url_empty, open_page):
@@ -363,17 +377,17 @@ def test_the_ground_by_day_is_where_it_should_be(base_url_empty, open_page):
 @pytest.mark.parametrize("scheme", ["dark", "light"])
 @pytest.mark.parametrize("answer", ["none", "broken"])
 def test_the_plain_earth_when_a_picture_is_missing(base_url_empty, open_page, answer, scheme):
-    # one missing picture is enough: land and sea from the coastlines, each in one colour, and Türkiye in amber
+    # one missing picture is enough: land and sea from the coastlines, each in one colour, without the border of Türkiye
     page = open_page(base_url_empty + "/404.html", color_scheme=scheme, reduced_motion=True)
     page.route("**/img/earth/ground-*", lambda r: r.abort() if answer == "none" else r.fulfill(body=b"not a picture", content_type="image/webp"))
     page.goto(base_url_empty + "/")
     page.wait_for_function(READY, timeout=60000)
     page.wait_for_timeout(1000)
     assert page.evaluate("window.__sim.dbg().g.pictures") == 0
-    sand, congo, sea, konya = page.evaluate(EARTH_AT, [(24, 12), (1, 24), (14, 63), (38.5, 34)])
+    sand, congo, sea = page.evaluate(EARTH_AT, [(24, 12), (1, 24), (14, 63)])
     assert max(abs(a - b) for a, b in zip(sand, congo)) < 45, (sand, congo)
     assert light(sand) > light(sea) + (30 if scheme == "light" else 8) and sea[2] > sea[0] + 20, (sand, sea)
-    assert konya[0] - konya[2] > sand[0] - sand[2] + 12 and konya[0] > sand[0] + 8, (konya, sand)
+    assert max(page.evaluate(BORDER, [BLACK_SEA_COAST, None])) == 0
     page.click(".jback")
     assert stage(page) == "helix" and page.evaluate(COLOURS, "gl") > 100
     assert [e for e in page.errors if "Failed to load resource" not in e] == []
@@ -389,8 +403,24 @@ def test_the_day_earth_lies_where_the_scene_has_it(base_url_empty, open_page):
     seen = dict(zip(places, still_day(open_page, base_url_empty).evaluate(EARTH_AT, list(places.values()))))
     for name, (r, g, b) in seen.items():
         assert (b > r + 40) == (name in ("Red Sea", "Persian Gulf", "Black Sea")), (name, seen)
-    r, g, b = seen["Anatolia"]   # Türkiye's amber
-    assert r > 185 and r > b + 70, seen
+
+
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+@pytest.mark.parametrize("width,height", [(1280, 900), (402, 730)])
+def test_a_bright_line_marks_tuerkiye_and_nothing_else(base_url_empty, open_page, scheme, width, height):
+    page = open_home(open_page, base_url_empty, color_scheme=scheme, width=width, height=height)
+    stop(page)
+    run(page, 4)
+    coast = page.evaluate(BORDER, [BLACK_SEA_COAST, None])
+    assert min(max(coast[i:i + 27]) for i in range(0, len(coast), 27)) > 110, coast   # met at every longitude
+    assert max(page.evaluate(BORDER, [INLAND, None])) < 25   # the country itself is not painted
+    # from afar one line goes round the Sea of Marmara: its two shores are so close that their lines would melt into a bright spot. In a dive there is room for them
+    drawn, afar, close = (page.evaluate(BORDER, [MARMARA, outline]) for outline in (None, 0, 1))
+    assert drawn == afar and sum(afar) < sum(close) / 2, (drawn, afar, close)
+    assert page.evaluate("(([x, y]) => window.__sim.click(x, y - 40))(window.__sim.dbg().g.ist)")
+    run(page, 2.9)
+    drawn, afar, close = (page.evaluate(BORDER, [MARMARA, outline]) for outline in (None, 0, 1))
+    assert stage(page) == "in" and drawn == close and sum(close) > 1.3 * sum(afar), (sum(drawn), sum(afar), sum(close))
 
 
 @pytest.mark.parametrize("scheme", ["dark", "light"])
@@ -682,7 +712,7 @@ def test_everything_is_self_hosted(base_url_empty, open_page):
     page.goto(base_url_empty + "/")
     page.wait_for_function(READY, timeout=60000)
     assert [u for u in urls if not u.startswith((base_url_empty + "/", "data:", "blob:"))] == []
-    for part in ("three-0.170.0/three.module.min.js", "world-atlas-2.0.2/land-110m.json", "world-atlas-2.0.2/countries-110m.json"):
+    for part in ("three-0.170.0/three.module.min.js", "world-atlas-2.0.2/land-110m.json", "img/earth/border.webp"):
         assert any(u.endswith(part) for u in urls), part
 
 

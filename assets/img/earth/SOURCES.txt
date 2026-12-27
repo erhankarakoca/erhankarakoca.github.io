@@ -12,5 +12,6 @@ lights-4096.webp, lights-2048.webp
 
 border.webp
   The distance to the border of Türkiye, from Natural Earth 1:50m (public domain), through the world-atlas 2.0.2 package.
+  Two outlines: one around the whole country, the Sea of Marmara included, for looking from afar; one with every shore, for close up.
 
 NASA does not endorse this site. Its terms: https://www.nasa.gov/nasa-brand-center/images-and-media/

@@ -153,7 +153,7 @@ def soup(site: Path, url_path: str) -> BeautifulSoup:
 # an init script for a page: __mb() tells how many megabytes of pictures and drawing buffers it holds on the graphics card
 GPU_MEMORY = """(() => { const P = WebGL2RenderingContext.prototype, held = new Map(), at = {}; let unit = 33984, rb = null;
   const on = (k, f) => { const g = P[k]; P[k] = function (...a) { const r = g.apply(this, a); f(...a); return r; }; };
-  const size = (w, h, levels = 1, f) => { let s = 0; for (let i = 0; i < levels; i++) s += Math.max(1, w >> i) * Math.max(1, h >> i) * (f === 33321 ? 1 : 4); return s; };   // R8: grey
+  const size = (w, h, levels = 1, f) => { let s = 0; for (let i = 0; i < levels; i++) s += Math.max(1, w >> i) * Math.max(1, h >> i) * ({ 33321: 1, 33323: 2 }[f] || 4); return s; };   // R8 and RG8: one and two channels
   on('activeTexture', (u) => { unit = u; }); on('bindTexture', (t, x) => { if (t === 3553) at[unit] = x; }); on('bindRenderbuffer', (t, x) => { rb = x; });
   on('texStorage2D', (t, levels, f, w, h) => { if (t === 3553) held.set(at[unit], size(w, h, levels, f)); }); on('deleteTexture', (x) => held.delete(x));
   on('texImage2D', (t, l, f, a, b, c) => { if (t === 3553 && typeof c === 'object' && c) held.set(at[unit], size(c.naturalWidth || c.width, c.naturalHeight || c.height, 14, f)); });   // with its smaller copies

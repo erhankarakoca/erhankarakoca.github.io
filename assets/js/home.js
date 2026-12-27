@@ -273,15 +273,14 @@ G3.rib=function(scene,N){const T=THREE,P=new Float32Array(N*12),Q=new Float32Arr
 
 /* ===================== The Earth's pictures, and the light theme's scene ===================== */
 // What the Earth is painted with (EARTH.glsl), shared by its night and its day: the map of land, NASA's pictures of the theme, and how much of those shows
-G3.earth=function(){const v3=()=>({value:new THREE.Vector3()});return this.eu=this.eu||{uLand:{value:null},uHas:{value:0},uGround:{value:null},uLights:{value:null},uBorder:{value:null},uTer:{value:0},uT:{value:0},uTr:v3(),uTr2:v3()};};
+G3.earth=function(){return this.eu=this.eu||{uLand:{value:null},uHas:{value:0},uGround:{value:null},uLights:{value:null},uBorder:{value:null},uTer:{value:0},uDpr:{value:1}};};
 // Before every frame, in the signal view too, where there is no Earth, so that it comes back with its pictures. E: the Earth in the scene, if there is one. The globe's
 // clock runs on for longer than the pictures' fade before the Earth can be seen again, so there is no fade left then. Each theme has its own pictures (day: 44 MB on
 // the graphics card, 11 MB on narrow screens; night: 22 MB, 14 MB) and gives them back when the other one comes
 G3.pictures=function(E){const T=THREE,r=this.renderer(),u=this.earth();this.letGo();
   if(!this.arriving){this.arriving=EARTH.arrival(this.isDay=DAY(),this.pictureW,matchMedia('(prefers-reduced-motion: reduce)').matches,(name,picture)=>{const t=u[name].value=new T.Texture(picture);
-      if(name!=='uGround')t.format=T.RedFormat;if(name!=='uBorder')t.wrapS=T.RepeatWrapping;t.minFilter=T.LinearMipmapLinearFilter;t.anisotropy=r.capabilities.getMaxAnisotropy();t.flipY=false;t.needsUpdate=true;r.initTexture(t);});
-    u.uTr.value.fromArray(PAL.acc).divideScalar(255);u.uTr2.value.fromArray(PAL.acc2).divideScalar(255);}
-  if(E)u.uT.value=E.t;u.uTer.value=this.arriving(u.uT.value,this.busy);};
+      if(name!=='uGround')t.format=name==='uBorder'?T.RGFormat:T.RedFormat;if(name!=='uBorder')t.wrapS=T.RepeatWrapping;t.minFilter=T.LinearMipmapLinearFilter;t.anisotropy=r.capabilities.getMaxAnisotropy();t.flipY=false;t.needsUpdate=true;r.initTexture(t);});}
+  if(E)this.earthT=E.t;u.uTer.value=this.arriving(this.earthT||0,this.busy);u.uDpr.value=this.pr;};
 G3.letGo=function(){if(!this.arriving||this.isDay===DAY())return;const u=this.earth();for(const k of ['uGround','uLights','uBorder'])if(u[k].value){u[k].value.dispose();u[k].value=null;}
   this.arriving=null;u.uTer.value=0;if(this.day&&!DAY())this.day.drop();};
 addEventListener('themechange',()=>G3.letGo());

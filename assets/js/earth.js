@@ -1,15 +1,15 @@
 /* The Earth that the globes on Home and Research share, from NASA's satellite pictures (assets/img/earth/SOURCES.txt). Loaded before home.js and research.js.
-   By day the ground in sunlight; at night the same ground in moonlight, with the lights of the cities. Türkiye is in amber.
+   By day the ground in sunlight; at night the same ground in moonlight, with the lights of the cities. A bright line marks the border of Türkiye.
    EARTH.glsl draws both, so it needs no 3D library: Home runs it in Three.js, Research in plain WebGL 2. EARTH.pictures() loads what a theme needs, EARTH.arrival()
-   brings that on the graphics card. Until then, or if a picture cannot be had, the Earth is plain: land and sea from EARTH.map(), each in one colour. */
+   brings that on the graphics card. Until then, or if a picture cannot be had, the Earth is plain: land and sea from EARTH.map(), each in one colour, without the border. */
 const EARTH={
   // GLSL ES 3.00, for a fragment shader with highp floats. Two sets of axes, both unit length and right-handed: the viewer's (x to the right, y up, z towards
   // the viewer) and the Earth's own (longitude 0 at +z, east at +x, north at +y).
   glsl:`
-// uLand: the map of land (r) and Türkiye (g), its first row in the south. The pictures have theirs in the north: uGround, the colours of the ground; uLights, the
-// lights of the cities (night only), as value^0.7; uBorder, the distance to the border of Türkiye, see turkiye(). uHas, uTer: whether the map and the pictures are
-// there, 0 to 1. uT: seconds. uTr, uTr2: amber and rose
-uniform sampler2D uLand,uGround,uLights,uBorder;uniform float uHas,uTer,uT;uniform vec3 uTr,uTr2;
+// uLand: the map of land (r), its first row in the south. The pictures have theirs in the north: uGround, the colours of the ground; uLights, the
+// lights of the cities (night only), as value^0.7; uBorder, the distance to the border of Türkiye, see border(). uHas, uTer: whether the map and the pictures are
+// there, 0 to 1. uDpr: the screen's pixels in a CSS pixel
+uniform sampler2D uLand,uGround,uLights,uBorder;uniform float uHas,uTer,uDpr;
 const vec3 SUN=normalize(vec3(-.50,.58,.78)),BEHIND=normalize(vec3(.9,.35,-1.));   // by day from the upper left, in front of the globe; at night it is behind it
 const vec3 PLAINLAND=vec3(.43,.45,.27),PLAINSEA=vec3(.10,.30,.51),LUMA=vec3(.30,.59,.11);
 const vec3 DAYHALO=vec3(118.,168.,222.)/255.,NIGHTSKY=vec3(.6525,.7522,.9482);const float DAYHALOWIDTH=1.075,NIGHTHALOWIDTH=1.10;
@@ -22,30 +22,33 @@ float lights(vec2 ua,vec2 dx,vec2 dy,float blur){return pow(seen(uLights,ua,dx,d
 // the colour of the ground, and how much of it is water (a)
 vec4 ground(vec2 ua,vec2 dx,vec2 dy,float land){vec4 g=vec4(mix(PLAINSEA,PLAINLAND,land),1.-land);
   if(uTer>0.){vec3 r=seen(uGround,ua,dx,dy,1.);g=mix(g,vec4(r,smoothstep(1.12,1.5,(r.b+.02)/(r.r+.03))),uTer);}return g;}
-// Türkiye. x: inside; y: its border, one or two pixels wide (px: a pixel in degrees; towards the edge of the globe it covers more than uBorder has distances for); z: a glow around it; w: a soft light that drifts across it from west to east.
-// uBorder covers longitudes 23.5 to 47.5 and latitudes 34 to 44: .5 on the border, one step of 1/255 is .0059 degrees, brighter inside
-vec4 turkiye(vec2 ua,vec2 dx,vec2 dy,float plain){float band=(ua.x*360.-180.-mod(uT*2.6,46.)-12.)/3.2,drift=exp(-band*band);vec4 t=vec4(plain,0.,0.,drift*plain);
-  vec2 at=vec2((ua.x*360.-203.5)/24.,(134.-ua.y*180.)/10.);if(uTer==0.||any(lessThan(at,vec2(0.)))||any(greaterThan(at,vec2(1.))))return t;
-  float px=min(.45,180.*max(length(vec2(dx.x*1.55,dx.y)),length(vec2(dy.x*1.55,dy.y)))),d=(textureGrad(uBorder,at,vec2(dx.x*15.,-dx.y*18.),vec2(dy.x*15.,-dy.y*18.)).r-.5)*1.5,in1=smoothstep(-px*.7,px*.7,d);
-  return mix(t,vec4(in1,1.-smoothstep(px*.35,px*1.5,abs(d)),(1.-in1)*smoothstep(-.7,0.,d),drift*in1),uTer);}
-vec3 amber(vec2 ua){return mix(uTr,uTr2,.55*clamp((ua.x*360.-206.)/19.,0.,1.));}   // to rose in the east
+// The border of Türkiye. x: a line of the same width on every screen and at every distance; y: a soft glow close around it. uBorder covers longitudes 23.5 to 47.5 and
+// latitudes 34 to 44: .5 on the line, one step of 1/255 is .0059 degrees, brighter inside. It has two outlines. From afar the one in red, around the whole country: the
+// two shores of the Sea of Marmara are so close there that their lines would melt into a bright spot. Close up, in a dive, the one in green, with every shore and island
+vec2 border(vec2 ua,vec2 dx,vec2 dy){vec2 at=vec2((ua.x*360.-203.5)/24.,(134.-ua.y*180.)/10.);if(uTer==0.||any(lessThan(at,vec2(0.)))||any(greaterThan(at,vec2(1.))))return vec2(0.);
+  // hw: half the line, in the screen's pixels; px: a pixel in degrees, at most so much that the line stays within the distances of uBorder, up to the edge of the globe
+  float hw=.8*uDpr,px=min(.62/(hw+.6),180.*max(length(vec2(dx.x*1.55,dx.y)),length(vec2(dy.x*1.55,dy.y))));
+  vec2 two=(textureGrad(uBorder,at,vec2(dx.x*15.,-dx.y*18.),vec2(dy.x*15.,-dy.y*18.)).rg-.5)*1.5;float d=abs(mix(two.g,two.r,smoothstep(.075,.13,px*uDpr)))/px;
+  return uTer*vec2(1.-smoothstep(hw-.6,hw+.6,d),exp(-max(0.,d-hw)/(1.6*uDpr))*(1.-smoothstep(.5,.72,d*px)));}
+const vec3 AMBER=vec3(1.,.70,.28);
 // the Earth at one place. ua, dx, dy: see onMaps; n, v: the ground's normal and the way to the eye, in the viewer's axes
 vec3 dayEarth(vec2 ua,vec2 dx,vec2 dy,vec3 n,vec3 v){
-  vec2 here=uHas*textureGrad(uLand,ua,dx,dy).rg;vec4 g=ground(ua,dx,dy,smoothstep(.3,.7,here.r)),t=turkiye(ua,dx,dy,here.g);vec3 a=amber(ua);
+  vec4 g=ground(ua,dx,dy,smoothstep(.3,.7,uHas*textureGrad(uLand,ua,dx,dy).r));vec2 t=border(ua,dx,dy);
   float lit=smoothstep(-.45,.95,dot(n,SUN)),glint=max(dot(reflect(-SUN,n),v),0.);
   vec3 c=g.rgb*mix(vec3(.50,.56,.72),vec3(1.18,1.15,1.10),lit)+g.a*vec3(1.,.97,.9)*(pow(glint,26.)*.20+pow(glint,5.)*.07);
-  c=mix(c,a*(.42+dot(c,LUMA)),t.x*.54)+a*t.w*.14;c=mix(c,vec3(1.,.97,.90),t.y*.92);
+  c=mix(mix(c,vec3(.86,.42,.04),t.y*.55),vec3(1.,.985,.94),t.x);   // white, with amber around it, so that it shows on sand too
   return mix(c,mix(vec3(.50,.72,.95),vec3(.74,.87,.98),lit),.80*pow(1.-clamp(dot(n,v),0.,1.),2.6));}   // haze towards the edge
 vec3 nightEarth(vec2 ua,vec2 dx,vec2 dy,vec3 n,vec3 v){
-  vec2 here=uHas*textureGrad(uLand,ua,dx,dy).rg;vec4 g=ground(ua,dx,dy,smoothstep(.3,.7,here.r)),t=turkiye(ua,dx,dy,here.g);vec3 a=amber(ua);
+  vec4 g=ground(ua,dx,dy,smoothstep(.3,.7,uHas*textureGrad(uLand,ua,dx,dy).r));vec2 t=border(ua,dx,dy);
   float nv=clamp(dot(n,v),0.,1.),back=dot(n,BEHIND),l=dot(g.rgb,LUMA);
   // the ground in moonlight, nearly without colour, and the sea, darker
   vec3 land=mix(vec3(l),g.rgb,.30)*vec3(.383,.476,.719)*(.42+.85*l)+vec3(.028,.043,.084),sea=vec3(.022,.054,.124)+vec3(.026,.072,.136)*smoothstep(.18,.55,l);
-  vec3 c=mix(land,sea,g.a)*(.72+.45*smoothstep(-.4,.8,back));c=mix(c,c*.7+a*.115,t.x*.9)+a*(t.w*.07+t.z*.07);
+  vec3 c=mix(land,sea,g.a)*(.72+.45*smoothstep(-.4,.8,back));
   // the lights: amber where they are faint, warm white in the middle of cities, with a glow around the big ones; fainter towards the edge
   if(uTer>0.){float s=lights(ua,dx,dy,.62);vec3 warm=mix(vec3(1.,.56,.22),mix(vec3(1.,.80,.48),vec3(1.,.96,.88),smoothstep(.22,.70,s)),smoothstep(.02,.24,s));
     c+=uTer*mix(.35,1.,smoothstep(0.,.55,nv))*(warm*(1.-exp(-s*3.9))*1.05+vec3(1.,.56,.22)*(lights(ua,dx,dy,3.2)*.75+lights(ua,dx,dy,11.)*.6));}
-  return c+a*t.y*.62+NIGHTSKY*pow(1.-nv,3.2)*(.10+.42*smoothstep(-.3,.7,back));}
+  c=mix(c+AMBER*t.y*.34,mix(AMBER,vec3(1.),.5),t.x);
+  return c+NIGHTSKY*pow(1.-nv,3.2)*(.10+.42*smoothstep(-.3,.7,back));}
 // what a ray from the eye o along d (unit length) meets, in the viewer's axes: the Earth, a ball of radius 1 at 0, or the halo around it. The colour times how much
 // it covers, and how much that is (a): 1 on the Earth, less than a half next to it, 0 far away. turn: from the viewer's axes to the Earth's
 vec4 earthAlong(vec3 o,vec3 d,mat3 turn,bool night){
@@ -56,27 +59,22 @@ vec4 earthAlong(vec3 o,vec3 d,mat3 turn,bool night){
   if(cover>0.)c=mix(c,vec4(night?nightEarth(ua,dx,dy,n,-d):dayEarth(ua,dx,dy,n,-d),1.),cover);return c;}`,
 
   // The real coastlines: Natural Earth land (1:110m) from the world-atlas package, decoded from TopoJSON once per page and drawn into an
-  // equirectangular map: red = land, green = Türkiye (from the same package's countries, 1:110m). If the countries file does not arrive, the
-  // land is drawn alone and nothing is highlighted. The promise gives the canvas, or null without the coastlines.
+  // equirectangular map. The promise gives the canvas, or null without the coastlines.
   map(){if(this.mapP)return this.mapP;
-    const DATA='/assets/data/world-atlas-2.0.2/';
-    const decode=topo=>{const tr=topo.transform;const arcs=topo.arcs.map(a=>{let x=0,y=0;return a.map(p=>{x+=p[0];y+=p[1];return [x*tr.scale[0]+tr.translate[0],y*tr.scale[1]+tr.translate[1]];});});
+    this.mapP=fetch('/assets/data/world-atlas-2.0.2/land-110m.json').then(r=>r.json()).then(topo=>{
+      const tr=topo.transform,arcs=topo.arcs.map(a=>{let x=0,y=0;return a.map(p=>{x+=p[0];y+=p[1];return [x*tr.scale[0]+tr.translate[0],y*tr.scale[1]+tr.translate[1]];});});
       const arc=i=>i<0?arcs[~i].slice().reverse():arcs[i],ring=r=>{const out=[];r.forEach((i,j)=>{const a=arc(i);for(let m=j?1:0;m<a.length;m++)out.push(a[m]);});return out;};
-      return gs=>{const polys=[];for(const g of gs){if(g.type==='Polygon')polys.push(g.arcs.map(ring));else if(g.type==='MultiPolygon')for(const p of g.arcs)polys.push(p.map(ring));}return polys;};};
-    this.mapP=Promise.all([fetch(DATA+'land-110m.json').then(r=>r.json()),fetch(DATA+'countries-110m.json').then(r=>r.json()).catch(()=>null)]).then(([topo,ctop])=>{
-      const o=topo.objects.land,polys=decode(topo)(o.type==='GeometryCollection'?o.geometries:[o]);
-      let tr=[];if(ctop){const g=ctop.objects.countries.geometries.filter(g=>g.id==='792'||g.id===792||(g.properties&&/^(Turkey|Türkiye|Turkiye)$/.test(g.properties.name)));tr=decode(ctop)(g);}
-      const W=2048,H=1024,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,W,H);
+      const o=topo.objects.land,polys=(o.type==='GeometryCollection'?o.geometries:[o]).flatMap(g=>g.type==='Polygon'?[g.arcs]:g.type==='MultiPolygon'?g.arcs:[]).map(p=>p.map(ring));
+      const W=2048,H=1024,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,W,H);x.fillStyle='#fff';
       const X=l=>(l+180)/360*W,Y=l=>(90-l)/180*H;
-      const draw=(ps,col)=>{x.fillStyle=col;for(const p of ps){x.beginPath();
+      for(const p of polys){x.beginPath();
         for(const r of p){const u=[];let off=0;   // unwrap longitudes, so a ring never jumps across the date line
           for(let m=0;m<r.length;m++){let lo=r[m][0]+off;if(m){const d=lo-u[m-1][0];if(d>180){off-=360;lo-=360;}else if(d<-180){off+=360;lo+=360;}}u.push([lo,r[m][1]]);}
           if(Math.abs(u[u.length-1][0]-u[0][0])>300){const pl=u[0][1]<0?-90:90;u.push([u[u.length-1][0],pl],[u[0][0],pl]);}   // a ring around a pole: close it over the pole
           for(const sh of [-360,0,360]){u.forEach(([lo,la],m)=>m?x.lineTo(X(lo+sh),Y(la)):x.moveTo(X(lo+sh),Y(la)));x.closePath();}}
-        x.fill('evenodd');}};
-      draw(polys,'#f00');if(tr.length)draw(tr,'#ff0');
+        x.fill('evenodd');}
       // at 1:110m the Bosphorus is a sliver of sea that Istanbul's coordinate falls into: close it there, so the city sits on land
-      x.fillStyle=tr.length?'#ff0':'#f00';x.beginPath();x.arc(X(29.0),Y(41.03),W/360*.3,0,Math.PI*2);x.fill();
+      x.beginPath();x.arc(X(29.0),Y(41.03),W/360*.3,0,Math.PI*2);x.fill();
       return cv;}).catch(e=>{console.warn('land data did not load',e);return null;});
     return this.mapP;},
 
