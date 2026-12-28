@@ -17,10 +17,9 @@ header.about p.lead a:hover{text-decoration-thickness:2px}
 .where{display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline;margin-top:16px;font-size:14px;color:var(--muted);line-height:1.45}
 .where b{color:var(--fg);font-weight:700;font-size:15px}
 
-/* contact: columns wide enough for an ORCID in one piece. Email takes two, so five cards fill three columns, and two */
+/* contact: columns wide enough for an ORCID in one piece. Six cards fill three columns, and two */
 .contact{display:grid;grid-template-columns:repeat(auto-fit,minmax(176px,1fr));gap:10px;margin:28px 0 0;max-width:720px}
 .contact a{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;text-decoration:none;border:1px solid var(--line);border-radius:14px;padding:11px 14px 12px;background:rgba(var(--fg-rgb),.025);position:relative;transition:border-color .2s,background .2s}
-.contact .wide{grid-column:span 2}
 .contact a:hover{border-color:var(--acc);background:rgba(var(--fg-rgb),.05)}
 .contact a b{font-size:13px;font-weight:700;padding-right:18px}
 .contact a span{font-size:13px;color:var(--muted);max-width:100%;overflow-wrap:anywhere}
